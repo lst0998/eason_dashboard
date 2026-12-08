@@ -63,7 +63,7 @@ const esc = (t) =>
 const safePrice = (n) => Number.isSafeInteger(n) && n > 0 && n <= 1000000;
 const hkPrice = (p) => (Number.isFinite(p) ? "HK$" + p.toLocaleString("en-HK") : "—");
 
-const hkTime = new Intl.DateTimeFormat("en-GB", {
+const hkTime = new Intl.DateTimeFormat("zh-HK", {
   timeZone: "Asia/Hong_Kong",
   day: "numeric",
   month: "short",
@@ -72,7 +72,7 @@ const hkTime = new Intl.DateTimeFormat("en-GB", {
   hourCycle: "h23"
 });
 
-const showDateFmt = new Intl.DateTimeFormat("en-GB", {
+const showDateFmt = new Intl.DateTimeFormat("zh-HK", {
   timeZone: "Asia/Hong_Kong",
   weekday: "short",
   day: "numeric",
@@ -80,14 +80,14 @@ const showDateFmt = new Intl.DateTimeFormat("en-GB", {
   year: "numeric"
 });
 
-const showShortFmt = new Intl.DateTimeFormat("en-GB", {
+const showShortFmt = new Intl.DateTimeFormat("zh-HK", {
   timeZone: "Asia/Hong_Kong",
   weekday: "short",
   day: "numeric",
   month: "short"
 });
 
-const histTime = new Intl.DateTimeFormat("en-GB", {
+const histTime = new Intl.DateTimeFormat("zh-HK", {
   timeZone: "Asia/Hong_Kong",
   year: "numeric",
   month: "short",
@@ -98,7 +98,7 @@ const histTime = new Intl.DateTimeFormat("en-GB", {
   hourCycle: "h23"
 });
 
-const stamp = (o) => histTime.format(new Date(o.observedAt)) + " HKT";
+const stamp = (o) => histTime.format(new Date(o.observedAt)) + "（香港時間）";
 const slotPath = (s) => encodeURIComponent(s);
 
 function clean(input) {
@@ -419,32 +419,32 @@ async function fetchShowDetailData(env, date, slot) {
 }
 
 const SHARED_CSS = String.raw`
-.single-only-row > td { background: rgba(234, 179, 84, 0.17); }
-.single-only-row > td:first-child { box-shadow: inset 3px 0 #eab354; }
+.single-only-row > td { background: #f3e2bd; }
+.single-only-row > td:first-child { box-shadow: inset 3px 0 #875325; }
 :root {
-  color-scheme: dark;
-  --bg: #090b10;
-  --bg-elev: #0f1219;
-  --surface: #131721;
-  --surface-2: #181d29;
-  --surface-3: #1f2534;
-  --border: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(255, 255, 255, 0.15);
-  --text: #f3f5f9;
-  --text-secondary: #9ba3b8;
-  --text-muted: #687086;
-  --accent: #eab354;
-  --accent-soft: rgba(234, 179, 84, 0.14);
+  color-scheme: light;
+  --bg: #f5efe5;
+  --bg-elev: #f3eadc;
+  --surface: #fffdf8;
+  --surface-2: #f1e7d7;
+  --surface-3: #e9ddc9;
+  --border: #ded2bf;
+  --border-strong: #cbb89e;
+  --text: #262116;
+  --text-secondary: #62523d;
+  --text-muted: #6c5d48;
+  --accent: #875325;
+  --accent-soft: #efe2cb;
   --accent-border: rgba(234, 179, 84, 0.35);
-  --good: #34d399;
-  --good-soft: rgba(52, 211, 153, 0.13);
-  --bad: #fb7185;
-  --bad-soft: rgba(251, 113, 133, 0.13);
-  --info: #7dd3fc;
-  --info-soft: rgba(125, 211, 252, 0.12);
-  --radius-lg: 16px;
-  --radius-md: 12px;
-  --radius-sm: 8px;
+  --good: #226747;
+  --good-soft: #e5eddf;
+  --bad: #9b3c3d;
+  --bad-soft: #f7e6e0;
+  --info: #285a79;
+  --info-soft: #e3ebf0;
+  --radius-lg: 10px;
+  --radius-md: 8px;
+  --radius-sm: 6px;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   --font: "Inter", -apple-system, BlinkMacSystemFont, "PingFang HK", "Hiragino Sans GB", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
@@ -456,15 +456,12 @@ html {
   background: var(--bg);
   color: var(--text);
   font-family: var(--font);
-  line-height: 1.5;
+  line-height: 1.55;
 }
 body {
   margin: 0;
   min-height: 100svh;
-  background:
-    radial-gradient(900px 420px at 15% -10%, rgba(234, 179, 84, 0.08), transparent 60%),
-    radial-gradient(800px 400px at 88% -15%, rgba(125, 211, 252, 0.05), transparent 60%),
-    var(--bg);
+  background: var(--bg);
   color: var(--text);
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
@@ -511,8 +508,8 @@ button, input, select {
   top: 0;
   z-index: 40;
   padding-top: env(safe-area-inset-top, 0px);
-  background: rgba(9, 11, 16, 0.84);
-  backdrop-filter: blur(16px);
+  background: #fffbf4;
+
   -webkit-backdrop-filter: blur(16px);
   border-bottom: 1px solid var(--border);
 }
@@ -536,7 +533,7 @@ button, input, select {
   width: 34px;
   height: 34px;
   border-radius: 10px;
-  background: linear-gradient(145deg, rgba(234, 179, 84, 0.22), rgba(234, 179, 84, 0.05));
+  background: #ede0ca;
   border: 1px solid var(--accent-border);
   display: grid;
   place-items: center;
@@ -563,16 +560,16 @@ button, input, select {
   height: 6px;
   border-radius: 50%;
   background: var(--good);
-  box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.18);
+
   display: inline-block;
 }
 .live-dot.loading {
   background: var(--accent);
-  box-shadow: 0 0 0 3px rgba(234, 179, 84, 0.2);
+
 }
 .live-dot.error {
   background: var(--bad);
-  box-shadow: 0 0 0 3px rgba(251, 113, 133, 0.2);
+
 }
 .brand-title {
   font-size: 0.98rem;
@@ -611,12 +608,12 @@ button, input, select {
 .nav-link.active {
   background: var(--surface-3);
   color: var(--text);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 1px 2px rgba(56, 40, 24, 0.08);
 }
 @media (hover: hover) and (pointer: fine) {
   .nav-link:not(.active):hover {
     color: var(--text);
-    background: rgba(255, 255, 255, 0.04);
+    background: rgba(81, 58, 28, 0.04);
   }
 }
 
@@ -650,7 +647,7 @@ button, input, select {
 }
 .btn-primary {
   background: var(--accent);
-  color: #14110a;
+  color: #fffdf8;
   border-color: transparent;
   font-weight: 660;
 }
@@ -662,10 +659,10 @@ button, input, select {
 @media (hover: hover) and (pointer: fine) {
   .btn:hover {
     background: var(--surface-3);
-    border-color: rgba(255, 255, 255, 0.24);
+    border-color: rgba(81, 58, 28, 0.24);
   }
   .btn-primary:hover {
-    background: #f3bf67;
+    background: #71431e;
     border-color: transparent;
   }
   .btn-subtle:hover {
@@ -757,7 +754,7 @@ button.pulse-card:active {
   color: var(--bad);
 }
 .badge-neutral {
-  background: rgba(255, 255, 255, 0.06);
+  background: rgba(81, 58, 28, 0.06);
   color: var(--text-secondary);
 }
 .badge-accent {
@@ -852,7 +849,7 @@ button.pulse-card:active {
   font-size: 0.75rem;
   font-weight: 560;
   border: 1px solid transparent;
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(81, 58, 28, 0.04);
   color: var(--text-secondary);
   cursor: pointer;
   transition: transform 130ms var(--ease-out), background-color 130ms ease, color 130ms ease;
@@ -867,7 +864,7 @@ button.pulse-card:active {
 }
 @media (hover: hover) and (pointer: fine) {
   .chip:not(.active):hover {
-    background: rgba(255, 255, 255, 0.08);
+    background: rgba(81, 58, 28, 0.08);
     color: var(--text);
   }
 }
@@ -913,7 +910,7 @@ button.pulse-card:active {
 }
 @media (hover: hover) and (pointer: fine) {
   .show-item:not(.active):hover {
-    background: rgba(255, 255, 255, 0.035);
+    background: rgba(81, 58, 28, 0.035);
   }
 }
 .show-item-meta {
@@ -1022,7 +1019,7 @@ button.pulse-card:active {
   flex-wrap: wrap;
 }
 
-/* KPI + Section Floors Grid */
+/* KPI + 分區最低價 Grid */
 .kpi-grid {
   display: grid;
   grid-template-columns: 1.1fr 1.1fr 1.6fr;
@@ -1099,7 +1096,7 @@ button.pulse-card:active {
   font-variant-numeric: tabular-nums;
 }
 
-/* Section Floors Strip inside KPI */
+/* 分區最低價 Strip inside KPI */
 .sections-mini {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1249,7 +1246,7 @@ button.pulse-card:active {
   font-size: 0.72rem;
   padding: 0.06rem 0.4rem;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.07);
+  background: rgba(81, 58, 28, 0.07);
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
 }
@@ -1365,7 +1362,7 @@ th {
   letter-spacing: 0.05em;
   color: var(--text-muted);
   border-bottom: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.02);
+  background: rgba(81, 58, 28, 0.02);
   white-space: nowrap;
 }
 td {
@@ -1378,7 +1375,7 @@ tbody tr:last-child td {
 }
 @media (hover: hover) and (pointer: fine) {
   tbody tr:hover {
-    background: rgba(255, 255, 255, 0.025);
+    background: rgba(81, 58, 28, 0.025);
   }
 }
 .num-right {
@@ -1394,11 +1391,11 @@ tbody tr:last-child td {
   font-size: 0.74rem;
   font-weight: 620;
 }
-.sec-Stalls { background: rgba(234, 179, 84, 0.14); color: #f3c169; }
-.sec-Circle { background: rgba(125, 211, 252, 0.13); color: #7dd3fc; }
-.sec-Gallery { background: rgba(167, 139, 250, 0.14); color: #c4b5fd; }
+.sec-Stalls { background: #efe2cb; color: #704813; }
+.sec-Circle { background: #e3ebf0; color: #285a79; }
+.sec-Gallery { background: #eee6f2; color: #604777; }
 
-/* Snapshot Timeline List */
+/* 快照時間軸 List */
 .timeline {
   display: flex;
   flex-direction: column;
@@ -1477,12 +1474,12 @@ tbody tr:last-child td {
   border-radius: var(--radius-md);
 }
 
-/* Modal / Drawer for Inline Snapshot & Mobile Show Picker */
+/* Modal / Drawer for Inline 快照 & Mobile Show Picker */
 .backdrop {
   position: fixed;
   inset: 0;
   z-index: 60;
-  background: rgba(4, 6, 10, 0.72);
+  background: rgba(56, 40, 24, 0.36);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
   display: grid;
@@ -1507,7 +1504,7 @@ tbody tr:last-child td {
   overflow: hidden;
   transform: scale(0.96);
   transition: transform 200ms var(--ease-out);
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 24px 64px rgba(56, 40, 24, 0.15);
 }
 .backdrop.open .modal-card {
   transform: scale(1);
@@ -1613,7 +1610,7 @@ kbd {
     transform: translateY(105%);
     transition: transform 260ms var(--ease-drawer);
     padding-bottom: env(safe-area-inset-bottom, 0px);
-    box-shadow: 0 -16px 48px rgba(0, 0, 0, 0.6);
+    box-shadow: 0 -16px 48px rgba(56, 40, 24, 0.15);
   }
   .rail.sheet-open {
     transform: translateY(0);
@@ -1622,7 +1619,7 @@ kbd {
     position: fixed;
     inset: 0;
     z-index: 65;
-    background: rgba(4, 6, 10, 0.68);
+    background: rgba(56, 40, 24, 0.32);
     opacity: 0;
     pointer-events: none;
     transition: opacity 200ms ease;
@@ -1638,7 +1635,7 @@ kbd {
     position: sticky;
     top: 3.7rem;
     z-index: 30;
-    background: rgba(15, 18, 25, 0.94);
+    background: #fffbf4;
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
     border: 1px solid var(--border-strong);
@@ -1730,21 +1727,42 @@ kbd {
 }
 `;
 
+function localTicketText(value) {
+  return String(value ?? "")
+    .replace(/\bStalls\b/g, "堂座")
+    .replace(/\bCircle\b/g, "樓座")
+    .replace(/\bGallery\b/g, "高座")
+    .replace(/\bRow\s+([A-Za-z0-9 -]+)/g, "第 $1 排")
+    .replace(/^Seat\s*([0-9 –-]+)$/i, "$1 號")
+    .replace(/\bRandom\b/g, "隨機座位")
+    .replace(/\bPhysical Ticket\b/g, "實體票")
+    .replace(/\bElectronic Ticket\b/g, "電子票")
+    .replace(/\bMobile Ticket\b/g, "手機票")
+    .replace(/\bOn the Event Day\b/g, "演出當日")
+    .replace(/est\.\s*(\d+)\s*D\s*pre-event/gi, "預計演出前 $1 天")
+    .replace(/est\.\s*(\d+)\s*hrs?/gi, "預計 $1 小時內")
+    .replace(/Best Price in (Category|Section)/gi, "分區最低價")
+    .replace(/\bBest Price\b/g, "最低價")
+    .replace(/\bFan Favourite\b/g, "熱門")
+    .replace(/\bReceiving email required\b/gi, "需要接收電郵")
+    .replace(/^HKD\s+(\d+)/, "票面 HK$$$1");
+}
+
 function renderTopBar(activeMode, extraRightHtml = "") {
   const isExplorer = activeMode === "explorer";
   const isMatrix = activeMode === "matrix";
   return (
     '<header class="topbar"><div class="topbar-inner">' +
     '<a class="brand" href="/">' +
-    '<div class="brand-mark" aria-hidden="true">EC</div>' +
+    '<div class="brand-mark" aria-hidden="true">陳</div>' +
     '<div class="brand-copy">' +
-    '<div class="brand-eyebrow"><span id="liveDot" class="live-dot"></span>Recording Sessions · HK</div>' +
-    '<div class="brand-title">Eason MoreTickets Watch</div>' +
+    '<div class="brand-eyebrow"><span id="liveDot" class="live-dot"></span>陳奕迅錄音會 · 香港</div>' +
+    '<div class="brand-title">陳奕迅票價追蹤</div>' +
     "</div></a>" +
-    '<nav class="mode-nav" aria-label="Dashboard views">' +
-    '<a href="/" id="navExplorer" class="nav-link' + (isExplorer ? " active" : "") + '">Show Explorer</a>' +
-    '<a href="/detailed" id="navMatrix" class="nav-link' + (isMatrix ? " active" : "") + '">All 26 Shows</a>' +
-    '<a href="/pairs" class="nav-link">Pair Archive</a>' +
+    '<nav class="mode-nav" aria-label="頁面導覽">' +
+    '<a href="/" id="navExplorer" class="nav-link' + (isExplorer ? " active" : "") + '">場次一覽</a>' +
+    '<a href="/detailed" id="navMatrix" class="nav-link' + (isMatrix ? " active" : "") + '">全部 26 場</a>' +
+    '<a href="/pairs" class="nav-link">連位紀錄</a>' +
     "</nav>" +
     '<div class="topbar-actions">' +
     extraRightHtml +
@@ -1787,18 +1805,18 @@ const CLIENT_SCRIPT = String.raw`
     matrixLayout: 'table'
   };
 
-  var tf = new Intl.DateTimeFormat('en-HK', {
+  var tf = new Intl.DateTimeFormat('zh-HK', {
     timeZone: 'Asia/Hong_Kong', month: 'short', day: 'numeric',
     hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
   });
-  var fullTf = new Intl.DateTimeFormat('en-GB', {
+  var fullTf = new Intl.DateTimeFormat('zh-HK', {
     timeZone: 'Asia/Hong_Kong', day: 'numeric', month: 'short', year: 'numeric',
     hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
   });
-  var dfFull = new Intl.DateTimeFormat('en-GB', {
+  var dfFull = new Intl.DateTimeFormat('zh-HK', {
     timeZone: 'Asia/Hong_Kong', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric'
   });
-  var dfShort = new Intl.DateTimeFormat('en-GB', {
+  var dfShort = new Intl.DateTimeFormat('zh-HK', {
     timeZone: 'Asia/Hong_Kong', weekday: 'short', day: 'numeric', month: 'short'
   });
   var hktParts = new Intl.DateTimeFormat('en-CA', {
@@ -1836,7 +1854,7 @@ const CLIENT_SCRIPT = String.raw`
   function fmtFullTime(t) {
     if (!t) return '—';
     var d = new Date(t);
-    return Number.isFinite(d.getTime()) ? fullTf.format(d) + ' HKT' : '—';
+    return Number.isFinite(d.getTime()) ? fullTf.format(d) + '（香港時間）' : '—';
   }
   function fmtShowFull(d) {
     return dfFull.format(new Date(d + 'T00:00:00Z'));
@@ -1867,7 +1885,7 @@ const CLIENT_SCRIPT = String.raw`
       var y = h - 2 - ((vals[i] - lo) / (hi - lo)) * (h - 4);
       d += (i === 0 ? 'M' : 'L') + x.toFixed(1) + ',' + y.toFixed(1);
     }
-    var stroke = change < 0 ? '#34d399' : change > 0 ? '#fb7185' : '#9ba3b8';
+    var stroke = change < 0 ? '#226747' : change > 0 ? '#9b3c3d' : '#62523d';
     return '<svg class="spark-svg" viewBox="0 0 ' + w + ' ' + h + '" aria-hidden="true"><path d="' + d + '" fill="none" stroke="' + stroke + '" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   }
 
@@ -1945,27 +1963,27 @@ const CLIENT_SCRIPT = String.raw`
     var elLowest = E('pulseLowest');
     if (cheapestD) {
       elLowest.innerHTML =
-        '<span class="pulse-label">Lowest Entry Night</span>' +
+        '<span class="pulse-label">最低起步價場次</span>' +
         '<span class="pulse-val">' + priceFrom(cheapestP) + '</span>' +
         '<span class="pulse-sub">' + esc(fmtShowShort(cheapestD) + ' · ' + state.albums[cheapestD]) + '</span>';
       elLowest.onclick = function () { selectShow(cheapestD, true); };
     } else {
-      elLowest.innerHTML = '<span class="pulse-label">Lowest Entry Night</span><span class="pulse-val">—</span><span class="pulse-sub">Awaiting first observation</span>';
+      elLowest.innerHTML = '<span class="pulse-label">最低起步價場次</span><span class="pulse-val">—</span><span class="pulse-sub">尚無記錄</span>';
       elLowest.onclick = null;
     }
 
     var elDrop = E('pulseDrop');
     if (bestDropD && bestDropVal < 0) {
       elDrop.innerHTML =
-        '<span class="pulse-label">Biggest 24h Drop</span>' +
+        '<span class="pulse-label">近 24 小時最大跌幅</span>' +
         '<span class="pulse-val" style="color:var(--good)">−HK$' + Math.abs(bestDropVal).toLocaleString('en-HK') + ' <span class="badge badge-good">' + priceFrom(getShowPrice(bestDropD)) + '</span></span>' +
         '<span class="pulse-sub">' + esc(fmtShowShort(bestDropD) + ' · ' + state.albums[bestDropD]) + '</span>';
       elDrop.onclick = function () { selectShow(bestDropD, true); };
     } else {
       elDrop.innerHTML =
-        '<span class="pulse-label">24h Price Momentum</span>' +
-        '<span class="pulse-val">' + (prices.length ? 'Steady' : '—') + '</span>' +
-        '<span class="pulse-sub">' + (prices.length ? 'No net 24h drops recorded yet' : 'Monitoring active') + '</span>';
+        '<span class="pulse-label">近 24 小時票價變化</span>' +
+        '<span class="pulse-val">' + (prices.length ? '持平' : '—') + '</span>' +
+        '<span class="pulse-sub">' + (prices.length ? '近 24 小時未錄得跌幅' : '正在追蹤') + '</span>';
       elDrop.onclick = null;
     }
 
@@ -1974,18 +1992,18 @@ const CLIENT_SCRIPT = String.raw`
       prices.sort(function (a, b) { return a - b; });
       var minP = prices[0], maxP = prices[prices.length - 1];
       elSpread.innerHTML =
-        '<span class="pulse-label">Residency Spread (' + prices.length + '/26)</span>' +
+        '<span class="pulse-label">各場起步價範圍 (' + prices.length + '/26)</span>' +
         '<span class="pulse-val">' + priceExact(minP) + ' – ' + priceExact(maxP) + '</span>' +
-        '<span class="pulse-sub">Median ' + priceFrom(prices[Math.floor(prices.length / 2)]) + ' across tracked shows</span>';
+        '<span class="pulse-sub">中位數 ' + priceFrom(prices[Math.floor(prices.length / 2)]) + '（已追蹤場次）</span>';
     } else {
-      elSpread.innerHTML = '<span class="pulse-label">Residency Spread</span><span class="pulse-val">—</span><span class="pulse-sub">26 Recording Sessions shows</span>';
+      elSpread.innerHTML = '<span class="pulse-label">各場起步價範圍</span><span class="pulse-val">—</span><span class="pulse-sub">全部 26 場錄音會</span>';
     }
 
     var elInv = E('pulseInventory');
     elInv.innerHTML =
-      '<span class="pulse-label">1-Ticket Inventory</span>' +
-      '<span class="pulse-val">' + (totalListings ? totalListings.toLocaleString('en-HK') + ' listings' : (detailedChecked ? detailedChecked + ' / 26 checked' : '—')) + '</span>' +
-      '<span class="pulse-sub">' + detailedChecked + ' of 26 shows checked · 15m cadence</span>';
+      '<span class="pulse-label">單張門票供應</span>' +
+      '<span class="pulse-val">' + (totalListings ? totalListings.toLocaleString('en-HK') + ' 筆放售' : (detailedChecked ? detailedChecked + ' / 26 場已查' : '—')) + '</span>' +
+      '<span class="pulse-sub">' + detailedChecked + ' / 26 場已查 · 每 15 分鐘</span>';
     elInv.onclick = function () { setMode('matrix'); };
   }
 
@@ -2034,7 +2052,7 @@ const CLIENT_SCRIPT = String.raw`
     var list = filteredShows(state.railSearch, state.railMonth, state.railSort);
     var container = E('railList');
     if (!list.length) {
-      container.innerHTML = '<div class="empty-state">No shows match your filter.</div>';
+      container.innerHTML = '<div class="empty-state">沒有符合條件的場次。</div>';
       return;
     }
     var html = '';
@@ -2050,7 +2068,7 @@ const CLIENT_SCRIPT = String.raw`
         '<button type="button" class="show-item' + (isAct ? ' active' : '') + '" data-date="' + d + '">' +
         '<div style="min-width:0">' +
         '<div class="show-item-meta"><span>#' + numStr + '</span><span class="show-item-date">' + esc(fmtShowShort(d)) + '</span>' +
-        (wknd ? '<span class="badge badge-neutral" style="padding:0 0.32rem;font-size:0.66rem">Wknd</span>' : '') +
+        (wknd ? '<span class="badge badge-neutral" style="padding:0 0.32rem;font-size:0.66rem">週末</span>' : '') +
         '</div>' +
         '<div class="show-item-album" title="' + esc(state.albums[d]) + '">' + esc(state.albums[d]) + '</div>' +
         '</div>' +
@@ -2099,12 +2117,12 @@ const CLIENT_SCRIPT = String.raw`
     var idx = state.showDates.indexOf(d) + 1;
     var today = todayHKT();
     var statusTag = d < today
-      ? '<span class="badge badge-neutral">Completed</span>'
-      : (d === today ? '<span class="badge badge-accent">Tonight</span>' : '<span class="badge badge-info">Upcoming</span>');
+      ? '<span class="badge badge-neutral">已完結</span>'
+      : (d === today ? '<span class="badge badge-accent">今晚</span>' : '<span class="badge badge-info">即將舉行</span>');
 
     E('heroEyebrow').innerHTML =
-      '<span>Show #' + (idx < 10 ? '0' + idx : idx) + ' of 26</span><span>·</span><span>' + d + '</span>' +
-      (isWeekend(d) ? '<span class="badge badge-neutral">Weekend</span>' : '') + statusTag;
+      '<span>場次 #' + (idx < 10 ? '0' + idx : idx) + '／26</span><span>·</span><span>' + d + '</span>' +
+      (isWeekend(d) ? '<span class="badge badge-neutral">週末</span>' : '') + statusTag;
     E('heroTitle').textContent = fmtShowFull(d);
     E('heroAlbum').textContent = state.albums[d];
 
@@ -2128,8 +2146,8 @@ const CLIENT_SCRIPT = String.raw`
 
     E('kpiCurrent').innerHTML = priceFrom(curPrice) + (rangeDiff !== null ? ' ' + deltaBadge(rangeDiff, rangePct) : '');
     E('kpiUpdated').textContent = lastObs
-      ? 'Verified ' + fmtTime(lastObs.observedAt) + ' HKT'
-      : (curDetail ? 'Snapshot ' + fmtTime(curDetail.observedAt) + ' HKT' : 'No verified readings yet');
+      ? '已核實： ' + fmtTime(lastObs.observedAt) + '（香港時間）'
+      : (curDetail ? '快照 ' + fmtTime(curDetail.observedAt) + '（香港時間）' : '尚未有已核實的票價');
 
     // KPI 2: Range Low & High Gauge
     if (pList.length) {
@@ -2137,35 +2155,35 @@ const CLIENT_SCRIPT = String.raw`
       var latestInSeries = pList[pList.length - 1];
       var pos = hi === lo ? 50 : Math.max(0, Math.min(100, ((latestInSeries - lo) / (hi - lo)) * 100));
       var nearLow = hi > lo && (latestInSeries - lo) / (hi - lo) <= 0.15;
-      E('kpiRangeBadge').innerHTML = nearLow ? '<span class="badge badge-good">Near Period Low</span>' : '';
+      E('kpiRangeBadge').innerHTML = nearLow ? '<span class="badge badge-good">接近時段最低價</span>' : '';
       E('kpiRangeMain').innerHTML =
         '<div class="range-bar-wrap">' +
-        '<div class="range-ends"><span>Low <b>' + priceExact(lo) + '</b></span><span>High <b>' + priceExact(hi) + '</b></span></div>' +
+        '<div class="range-ends"><span>最低 <b>' + priceExact(lo) + '</b></span><span>最高 <b>' + priceExact(hi) + '</b></span></div>' +
         '<div class="range-track"><div class="range-fill" style="left:' + pos.toFixed(1) + '%"></div></div>' +
         '</div>';
-      E('kpiRangeFoot').textContent = pList.length + ' verified observations in window';
+      E('kpiRangeFoot').textContent = pList.length + ' 次已核實記錄';
     } else {
       E('kpiRangeBadge').innerHTML = '';
-      E('kpiRangeMain').innerHTML = '<span style="color:var(--text-muted);font-size:0.95rem">No series points in selected window</span>';
-      E('kpiRangeFoot').textContent = 'Try switching range to 7D or ALL';
+      E('kpiRangeMain').innerHTML = '<span style="color:var(--text-muted);font-size:0.95rem">所選時段沒有票價記錄</span>';
+      E('kpiRangeFoot').textContent = '可切換至 7 天或全部';
     }
 
-    // KPI 3: Section Floors
+    // KPI 3: 分區最低價
     var secHtml = '';
     for (var s = 0; s < SECTIONS.length; s++) {
       var k = SECTIONS[s];
       var v = curDetail && curDetail.sectionMin ? curDetail.sectionMin[k] : null;
       secHtml +=
         '<div class="sec-tile">' +
-        '<div class="sec-name">' + k + '</div>' +
+        '<div class="sec-name">'  + localTicketText(k) + '</div>' +
         '<div class="sec-price">' + (v ? priceExact(v.price) : '—') + '</div>' +
-        '<div class="sec-row">' + (v && v.row ? 'Row ' + esc(v.row) : (v ? '1 ticket' : 'No floor')) + '</div>' +
+        '<div class="sec-row">' + (v && v.row ? '排號 ' + esc(v.row) : (v ? '1 張' : '暫無票價')) + '</div>' +
         '</div>';
     }
     E('kpiSections').innerHTML = secHtml;
     E('kpiSectionMeta').textContent = curDetail
-      ? (curDetail.listingCount ? curDetail.listingCount + ' listings' : 'Checked') + ' · ' + fmtTime(curDetail.observedAt) + ' HKT'
-      : 'No 15m seat check yet';
+      ? (curDetail.listingCount ? curDetail.listingCount + ' 筆放售' : '已查') + ' · ' + fmtTime(curDetail.observedAt) + '（香港時間）'
+      : '尚未有座位快照';
 
     updateMobileBar();
   }
@@ -2182,9 +2200,9 @@ const CLIENT_SCRIPT = String.raw`
     var pts = state.points;
     if (!pts.length) {
       c.innerHTML =
-        '<rect x="' + l + '" y="' + t + '" width="' + (r - l) + '" height="' + (b - t) + '" rx="10" fill="rgba(255,255,255,0.015)" stroke="rgba(255,255,255,0.06)" stroke-dasharray="4 4"/>' +
-        '<text x="' + ((l + r) / 2) + '" y="' + ((t + b) / 2 + 4) + '" text-anchor="middle">No verified starting-price observations in this range</text>';
-      E('chartReadout').innerHTML = '<span>No readings in this window</span><span></span>';
+        '<rect x="' + l + '" y="' + t + '" width="' + (r - l) + '" height="' + (b - t) + '" rx="10" fill="rgba(81, 58, 28, 0.015)" stroke="rgba(81, 58, 28, 0.06)" stroke-dasharray="4 4"/>' +
+        '<text x="' + ((l + r) / 2) + '" y="' + ((t + b) / 2 + 4) + '" text-anchor="middle">所選時段沒有已核實的起步價</text>';
+      E('chartReadout').innerHTML = '<span>所選時段沒有記錄</span><span></span>';
       return;
     }
 
@@ -2205,15 +2223,15 @@ const CLIENT_SCRIPT = String.raw`
 
     var out = '<defs>' +
       '<linearGradient id="areaGrad" x1="0" y1="0" x2="0" y2="1">' +
-      '<stop offset="0%" stop-color="#eab354" stop-opacity="0.24"/>' +
-      '<stop offset="100%" stop-color="#eab354" stop-opacity="0.0"/>' +
+      '<stop offset="0%" stop-color="#875325" stop-opacity="0.24"/>' +
+      '<stop offset="100%" stop-color="#875325" stop-opacity="0.0"/>' +
       '</linearGradient></defs>';
 
     // Gridlines
     for (var g = 0; g <= 3; g++) {
       var val = Math.round(lo + ((hi - lo) * g) / 3);
       var yy = yOf(val).toFixed(1);
-      out += '<line x1="' + l + '" x2="' + r + '" y1="' + yy + '" y2="' + yy + '" stroke="rgba(255,255,255,0.06)"/>';
+      out += '<line x1="' + l + '" x2="' + r + '" y1="' + yy + '" y2="' + yy + '" stroke="rgba(81, 58, 28, 0.06)"/>';
       out += '<text x="' + (l - 8) + '" y="' + (Number(yy) + 4) + '" text-anchor="end">' + val.toLocaleString('en-HK') + '</text>';
     }
 
@@ -2242,7 +2260,7 @@ const CLIENT_SCRIPT = String.raw`
         }
         var areaD = lineD + ' L' + seg[seg.length - 1].x.toFixed(1) + ',' + b + ' L' + seg[0].x.toFixed(1) + ',' + b + ' Z';
         out += '<path d="' + areaD + '" fill="url(#areaGrad)"/>';
-        out += '<path d="' + lineD + '" fill="none" stroke="#eab354" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"/>';
+        out += '<path d="' + lineD + '" fill="none" stroke="#875325" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"/>';
       }
     }
 
@@ -2250,7 +2268,7 @@ const CLIENT_SCRIPT = String.raw`
     if (pts.length <= 120) {
       var rad = pts.length < 30 ? 3 : 1.9;
       for (var dIdx = 0; dIdx < pts.length; dIdx++) {
-        out += '<circle cx="' + xOf(dIdx).toFixed(1) + '" cy="' + yOf(p[dIdx]).toFixed(1) + '" r="' + rad + '" fill="#f3c677"/>';
+        out += '<circle cx="' + xOf(dIdx).toFixed(1) + '" cy="' + yOf(p[dIdx]).toFixed(1) + '" r="' + rad + '" fill="#9f6a35"/>';
       }
     }
 
@@ -2264,16 +2282,16 @@ const CLIENT_SCRIPT = String.raw`
     if (hoverIndex != null && hoverIndex >= 0 && hoverIndex < pts.length) {
       var hx = xOf(hoverIndex).toFixed(1);
       var hy = yOf(p[hoverIndex]).toFixed(1);
-      out += '<line x1="' + hx + '" x2="' + hx + '" y1="' + t + '" y2="' + b + '" stroke="rgba(255,255,255,0.32)" stroke-dasharray="2 2"/>';
-      out += '<circle cx="' + hx + '" cy="' + hy + '" r="5.5" fill="#eab354" stroke="#090b10" stroke-width="2"/>';
+      out += '<line x1="' + hx + '" x2="' + hx + '" y1="' + t + '" y2="' + b + '" stroke="rgba(81, 58, 28, 0.32)" stroke-dasharray="2 2"/>';
+      out += '<circle cx="' + hx + '" cy="' + hy + '" r="5.5" fill="#875325" stroke="#f5efe5" stroke-width="2"/>';
       var vsLow = p[hoverIndex] - realLo;
       E('chartReadout').innerHTML =
         '<span><b style="color:var(--text)">' + priceFrom(p[hoverIndex]) + '</b> · ' + esc(fmtFullTime(pts[hoverIndex].observedAt)) + '</span>' +
-        '<span>' + (vsLow === 0 ? '<span class="badge badge-good">At Period Low</span>' : '+HK$' + vsLow.toLocaleString('en-HK') + ' above period low') + '</span>';
+        '<span>' + (vsLow === 0 ? '<span class="badge badge-good">時段最低價</span>' : '+HK$' + vsLow.toLocaleString('en-HK') + ' 高於時段最低價') + '</span>';
     } else {
       E('chartReadout').innerHTML =
-        '<span>' + pts.length + ' verified readings · Low <b style="color:var(--good)">' + priceExact(realLo) + '</b></span>' +
-        '<span>Drag or hover chart to inspect · Gaps &gt;20m break line</span>';
+        '<span>' + pts.length + ' 次已核實記錄 · 最低 <b style="color:var(--good)">' + priceExact(realLo) + '</b></span>' +
+        '<span>拖曳或移動游標查看 · 相隔超過 20 分鐘不連線</span>';
     }
 
     c.innerHTML = out;
@@ -2310,22 +2328,22 @@ const CLIENT_SCRIPT = String.raw`
   }
 
   function formatListingLine(c) {
-    var parts = [c.section, c.seat, priceExact(c.price)];
-    if (c.seller) parts.push('Seller ' + c.seller);
-    if (c.delivery) parts.push(c.delivery);
+    var parts = [localTicketText(c.section), localTicketText(c.seat), priceExact(c.price)];
+    if (c.seller) parts.push('賣家 ' + c.seller);
+    if (c.delivery) parts.push(localTicketText(c.delivery));
     return parts.filter(Boolean).map(esc).join(' · ');
   }
 
   function renderDiffGroupsHtml(diff) {
     if (!diff) {
-      return '<p style="margin:0.5rem 0 0;font-size:0.82rem;color:var(--text-muted)">A complete prior snapshot is required to compute exact listing-level diffs.</p>';
+      return '<p style="margin:0.5rem 0 0;font-size:0.82rem;color:var(--text-muted)">需要上一份完整快照，先可以比較個別放售項目。</p>';
     }
     if (!diff.added.length && !diff.removed.length && !diff.changed.length) {
-      return '<p style="margin:0.5rem 0 0;font-size:0.82rem;color:var(--text-secondary)">No listing additions, removals, or price edits since the prior check.</p>';
+      return '<p style="margin:0.5rem 0 0;font-size:0.82rem;color:var(--text-secondary)">與上一份快照相比，沒有新增、移除或改價。</p>';
     }
     var out = '<div class="diff-groups">';
     if (diff.changed.length) {
-      out += '<div class="diff-group"><h4 style="color:var(--info)">Matched Changes (' + diff.changed.length + ')</h4><ul class="diff-items">';
+      out += '<div class="diff-group"><h4 style="color:var(--info)">已配對的變動（' + diff.changed.length + ')</h4><ul class="diff-items">';
       for (var i = 0; i < diff.changed.length; i++) {
         var pair = diff.changed[i], a = pair[0], b = pair[1];
         var pd = b.price - a.price;
@@ -2334,14 +2352,14 @@ const CLIENT_SCRIPT = String.raw`
       out += '</ul></div>';
     }
     if (diff.added.length) {
-      out += '<div class="diff-group"><h4 style="color:var(--good)">Appeared (' + diff.added.length + ')</h4><ul class="diff-items">';
+      out += '<div class="diff-group"><h4 style="color:var(--good)">新增（' + diff.added.length + ')</h4><ul class="diff-items">';
       for (var j = 0; j < diff.added.length; j++) {
         out += '<li>' + formatListingLine(diff.added[j]) + '</li>';
       }
       out += '</ul></div>';
     }
     if (diff.removed.length) {
-      out += '<div class="diff-group"><h4 style="color:var(--bad)">Disappeared (' + diff.removed.length + ')</h4><ul class="diff-items">';
+      out += '<div class="diff-group"><h4 style="color:var(--bad)">移除（' + diff.removed.length + ')</h4><ul class="diff-items">';
       for (var k = 0; k < diff.removed.length; k++) {
         out += '<li>' + formatListingLine(diff.removed[k]) + '</li>';
       }
@@ -2382,14 +2400,14 @@ const CLIENT_SCRIPT = String.raw`
     var body = E('tabContent');
     if (state.activeTab === 'listings') {
       if (!detailData) {
-        body.innerHTML = '<div class="empty-state">Loading latest seat listings…</div>';
+        body.innerHTML = '<div class="empty-state">正在載入最新放售門票…</div>';
         return;
       }
-      var quantityBar = '<div class="toolbar"><div class="chip-group" aria-label="Ticket quantity">' +
-        '<button type="button" class="chip' + (isAll ? ' active' : '') + '" data-qty="0" aria-pressed="' + isAll + '">All tickets</button>' +
-        '<button type="button" class="chip' + (!isPair && !isAll ? ' active' : '') + '" data-qty="1" aria-pressed="' + (!isPair && !isAll) + '">1 ticket</button>' +
-        '<button type="button" class="chip' + (isPair ? ' active' : '') + '" data-qty="2" aria-pressed="' + isPair + '">2 tickets together</button></div>' +
-        '<a class="btn btn-subtle" href="/pairs/' + d + '">Pair history</a></div>';
+      var quantityBar = '<div class="toolbar"><div class="chip-group" aria-label="門票數量">' +
+        '<button type="button" class="chip' + (isAll ? ' active' : '') + '" data-qty="0" aria-pressed="' + isAll + '">全部門票</button>' +
+        '<button type="button" class="chip' + (!isPair && !isAll ? ' active' : '') + '" data-qty="1" aria-pressed="' + (!isPair && !isAll) + '">1 張</button>' +
+        '<button type="button" class="chip' + (isPair ? ' active' : '') + '" data-qty="2" aria-pressed="' + isPair + '">2 張連位</button></div>' +
+        '<a class="btn btn-subtle" href="/pairs/' + d + '">連位紀錄</a></div>';
       function bindQuantity() {
         body.querySelectorAll('[data-qty]').forEach(function (button) {
           button.onclick = function() {
@@ -2401,7 +2419,7 @@ const CLIENT_SCRIPT = String.raw`
         });
       }
       if (!cur) {
-        body.innerHTML = quantityBar + '<div class="empty-state">No verified ' + (isPair ? 'adjacent-pair' : isAll ? 'ticket' : 'single-ticket') + ' snapshot has been recorded for this show yet.</div>';
+        body.innerHTML = quantityBar + '<div class="empty-state">此場暫未有已核實的' + (isPair ? '連位' : isAll ? '門票' : '單張') + '快照。</div>';
         bindQuantity();
         return;
       }
@@ -2411,26 +2429,26 @@ const CLIENT_SCRIPT = String.raw`
         var df = detailData.diff;
         var priceStep = cur.cheapestVisible - detailData.previous.cheapestVisible;
         var summaryPills =
-          (priceStep ? deltaBadge(priceStep, ' floor') + ' ' : '') +
+          (priceStep ? deltaBadge(priceStep, ' 最低價') + ' ' : '') +
           (df
-            ? '<span class="badge badge-good">+' + df.added.length + ' new</span> ' +
-              '<span class="badge badge-bad">−' + df.removed.length + ' gone</span> ' +
-              (df.changed.length ? '<span class="badge badge-info">' + df.changed.length + ' repriced</span>' : '')
-            : '<span class="badge badge-neutral">Partial capture</span>');
+            ? '<span class="badge badge-good">+' + df.added.length + ' 筆新增</span> ' +
+              '<span class="badge badge-bad">−' + df.removed.length + ' 筆移除</span> ' +
+              (df.changed.length ? '<span class="badge badge-info">' + df.changed.length + ' 筆改價</span>' : '')
+            : '<span class="badge badge-neutral">部分記錄</span>');
 
         diffHtml =
           '<div class="diff-banner">' +
           '<div class="diff-banner-head">' +
-          '<div><b>Latest 15m Check</b> (' + esc(fmtTime(cur.observedAt)) + ' HKT) vs prior check: ' + summaryPills + '</div>' +
+          '<div><b>最近單張快照</b>：' + esc(fmtTime(cur.observedAt)) + '（香港時間） 與上次相比：' + summaryPills + '</div>' +
           '<button type="button" class="btn btn-subtle" id="toggleDiffBtn" style="padding:0.25rem 0.6rem;font-size:0.77rem">' +
-          (state.showDiffOpen ? 'Hide changes' : 'Inspect changes') + '</button>' +
+          (state.showDiffOpen ? '隱藏變動' : '查看變動') + '</button>' +
           '</div>' +
           (state.showDiffOpen ? renderDiffGroupsHtml(df) : '') +
           '</div>';
       }
 
       if (!listings.length) {
-        body.innerHTML = quantityBar + diffHtml + '<div class="empty-state">' + (isPair ? 'No adjacent pairs were shown at this check.' : isAll ? 'No individual listings were saved in the latest available checks.' : 'Only section price summaries were saved for this check.') + '</div>';
+        body.innerHTML = quantityBar + diffHtml + '<div class="empty-state">' + (isPair ? '這次查閱未見 2 張連位。' : isAll ? '最新查閱未儲存個別放售資料。' : '這次只記錄了分區票價。') + '</div>';
         bindQuantity();
         bindDiffToggle();
         return;
@@ -2441,7 +2459,8 @@ const CLIENT_SCRIPT = String.raw`
         var secKey = detectSectionTag(item.section);
         if (state.listingSection !== 'all' && secKey !== state.listingSection) return false;
         if (!q) return true;
-        var hay = [item.section, item.seat, item.seller, item.ticketType, item.delivery, item.flags].join(' ').toLowerCase();
+        var visible = [item.section, item.seat, item.ticketType, item.delivery, item.flags];
+        var hay = visible.concat(visible.map(localTicketText), [item.seller]).join(' ').toLowerCase();
         return hay.indexOf(q) !== -1;
       });
 
@@ -2459,51 +2478,51 @@ const CLIENT_SCRIPT = String.raw`
         var any1 = item.singleCount > 0, any2 = item.pairCount > 0;
         var status = '';
         if (isAll && any2) {
-          var label = any1 ? '1 or 2 tickets' : '2 together';
-          if (item.mergeKind === 'group') label = (item.singleCount || 0) + ' in 1-ticket view · ' + (item.pairCount || 0) + ' in 2-ticket view';
-          var context = item.mergeKind === 'group' ? 'Grouped by identical public details. The exact overlap is unknown.' :
-            item.mergeKind === 'details' ? 'Matched using the same publicly displayed listing details.' : '';
+          var label = any1 ? '可買 1 或 2 張' : '2 張連位';
+          if (item.mergeKind === 'group') label = (item.singleCount || 0) + ' 筆見於單張 · ' + (item.pairCount || 0) + ' 筆見於連位';
+          var context = item.mergeKind === 'group' ? '按相同的公開資料合併顯示；未能確認重疊數量。' :
+            item.mergeKind === 'details' ? '按相同的公開放售資料配對。' : '';
           status = ' <span class="badge badge-neutral"' + (context ? ' title="' + esc(context) + '"' : '') + '>' + label + '</span>';
         }
-        var rowNotes = [only ? 'Single ticket' : '', item.flags].filter(Boolean).join(' · ');
+        var rowNotes = [only ? '單張' : '', item.flags].filter(Boolean).join(' · ');
         rowsHtml +=
           '<tr' + (only ? ' class="single-only-row"' : '') + '>' +
-          '<td>' + (sTag ? '<span class="sec-pill sec-' + sTag + '">' + sTag + '</span> ' : '') + '<b>' + esc(item.section || '—') + '</b>' + status + '</td>' +
-          '<td>' + esc(item.seat || '—') + '</td>' +
+          '<td>' + (sTag ? '<span class="sec-pill sec-' + sTag + '">'  + localTicketText(sTag) + '</span> ' : '') + '<b>' + esc(localTicketText(item.section || '—')) + '</b>' + status + '</td>' +
+          '<td>' + esc(localTicketText(item.seat || '—')) + '</td>' +
           '<td class="num-right"><b style="font-size:0.94rem">' + priceExact(item.price) + '</b></td>' +
-          '<td>' + esc(item.ticketType || '—') + (item.delivery ? ' · <span style="color:var(--text-secondary)">' + esc(item.delivery) + '</span>' : '') + '</td>' +
+          '<td>' + esc(localTicketText(item.ticketType || '—')) + (item.delivery ? ' · <span style="color:var(--text-secondary)">' + esc(localTicketText(item.delivery)) + '</span>' : '') + '</td>' +
           '<td>' + esc(item.seller || '—') + '</td>' +
-          '<td style="color:var(--text-secondary)">' + esc(rowNotes || '—') + '</td>' +
+          '<td style="color:var(--text-secondary)">' + esc(localTicketText(rowNotes || '—')) + '</td>' +
           '</tr>';
       }
 
       var secChips = ['all', 'Stalls', 'Circle', 'Gallery'].map(function (s) {
-        var label = s === 'all' ? 'All (' + listings.length + ')' : s;
+        var label = s === 'all' ? '全部（' + listings.length + '）' : localTicketText(s);
         return '<button type="button" class="chip' + (state.listingSection === s ? ' active' : '') + '" data-lsec="' + s + '">' + label + '</button>';
       }).join('');
 
       body.innerHTML =
         quantityBar + diffHtml +
-        (isPair ? '<p class="dim">Pair snapshot: ' + esc(fmtTime(cur.observedAt)) + ' HKT</p>' :
-          isAll ? '<p class="dim">1-ticket check: ' + (detailData.current ? esc(fmtTime(detailData.current.observedAt)) + ' HKT' : 'not yet recorded') +
-            ' · Pair check: ' + (detailData.pairs ? esc(fmtTime(detailData.pairs.observedAt)) + ' HKT' : 'not yet recorded') + '</p>' : '') +
+        (isPair ? '<p class="dim">連位快照：' + esc(fmtTime(cur.observedAt)) + '（香港時間）</p>' :
+          isAll ? '<p class="dim">單張查閱：' + (detailData.current ? esc(fmtTime(detailData.current.observedAt)) + '（香港時間）' : '尚未有記錄') +
+            ' · 連位查閱：' + (detailData.pairs ? esc(fmtTime(detailData.pairs.observedAt)) + '（香港時間）' : '尚未有記錄') + '</p>' : '') +
         '<div class="toolbar">' +
         '<div class="toolbar-left"><div class="chip-group">' + secChips + '</div></div>' +
         '<div class="toolbar-right">' +
-        '<input type="search" id="listingSearchInput" class="input-sm" placeholder="Filter row, seat, seller…" value="' + esc(state.listingSearch) + '">' +
-        '<select id="listingSortSelect" class="mini-select" aria-label="Sort listings">' +
-        '<option value="price-asc"' + (state.listingSort === 'price-asc' ? ' selected' : '') + '>Price: Low → High</option>' +
-        '<option value="price-desc"' + (state.listingSort === 'price-desc' ? ' selected' : '') + '>Price: High → Low</option>' +
-        '<option value="section"' + (state.listingSort === 'section' ? ' selected' : '') + '>By Section</option>' +
+        '<input type="search" id="listingSearchInput" class="input-sm" placeholder="搜尋排號、座位或賣家…" value="' + esc(state.listingSearch) + '">' +
+        '<select id="listingSortSelect" class="mini-select" aria-label="門票排序">' +
+        '<option value="price-asc"' + (state.listingSort === 'price-asc' ? ' selected' : '') + '>價錢：低至高</option>' +
+        '<option value="price-desc"' + (state.listingSort === 'price-desc' ? ' selected' : '') + '>價錢：高至低</option>' +
+        '<option value="section"' + (state.listingSort === 'section' ? ' selected' : '') + '>按分區</option>' +
         '</select></div></div>' +
         (filtered.length
-          ? '<div class="table-wrap"><table><thead><tr><th>Section / Row</th><th>Seat</th><th class="num-right">Price</th><th>Type &amp; Delivery</th><th>Seller</th><th>Notes</th></tr></thead><tbody>' + rowsHtml + '</tbody></table></div>'
-          : '<div class="empty-state">No listings match that section or search filter.</div>') +
+          ? '<div class="table-wrap"><table><thead><tr><th>分區／排號</th><th>座位</th><th class="num-right">票價</th><th>票種及交收</th><th>賣家</th><th>備註</th></tr></thead><tbody>' + rowsHtml + '</tbody></table></div>'
+          : '<div class="empty-state">沒有符合分區或搜尋條件的門票。</div>') +
         '<p style="margin:0.65rem 0 0;font-size:0.77rem;color:var(--text-muted)">' +
         (isAll
-          ? listings.length + ' combined rows · Identical offers from both views are grouped'
-          : listings.length + ' listing cards captured' + (cur.listingCount ? ' of ' + cur.listingCount + ' reported' : '') + ' · ' + (cur.complete ? 'Complete view capture' : 'Partial listing capture')) +
-        ' · Per-ticket prices in HKD before checkout fees.</p>';
+          ? listings.length + ' 筆 · 相同放售已合併'
+          : listings.length + ' 筆放售記錄' + (cur.listingCount ? '／' + cur.listingCount + ' 筆顯示' : '') + ' · ' + (cur.complete ? '完整記錄' : '部分放售記錄')) +
+        ' · 港幣每張票價，未計結帳費用。</p>';
 
       bindQuantity();
       bindDiffToggle();
@@ -2536,11 +2555,11 @@ const CLIENT_SCRIPT = String.raw`
 
     if (state.activeTab === 'snapshots') {
       if (!detailData) {
-        body.innerHTML = '<div class="empty-state">Loading snapshot changelog…</div>';
+        body.innerHTML = '<div class="empty-state">正在載入快照變動…</div>';
         return;
       }
       if (!snaps.length) {
-        body.innerHTML = '<div class="empty-state">No 15-minute detailed snapshots recorded for this show yet.</div>';
+        body.innerHTML = '<div class="empty-state">此場尚未有 15 分鐘座位快照。</div>';
         return;
       }
       var visSnaps = snaps.filter(function (s) {
@@ -2559,9 +2578,9 @@ const CLIENT_SCRIPT = String.raw`
           '<div class="snap-row">' +
           '<div class="snap-row-left">' +
           '<span class="snap-time">' + esc(fmtFullTime(sn.observedAt)) + '</span>' +
-          '<span>Floor <b>' + priceExact(sn.cheapestVisible) + '</b></span>' +
+          '<span>最低價 <b>' + priceExact(sn.cheapestVisible) + '</b></span>' +
           (sn.delta ? deltaBadge(sn.delta) : '') +
-          (sn.listingCount ? '<span style="color:var(--text-muted)">' + sn.listingCount + ' listings</span>' : '') +
+          (sn.listingCount ? '<span style="color:var(--text-muted)">' + sn.listingCount + ' 筆放售</span>' : '') +
           '</div>' +
           '<div class="snap-row-right">' +
           (dc
@@ -2569,22 +2588,22 @@ const CLIENT_SCRIPT = String.raw`
                 ? (dc.added ? '<span class="badge badge-good">+' + dc.added + '</span>' : '') +
                   (dc.removed ? '<span class="badge badge-bad">−' + dc.removed + '</span>' : '') +
                   (dc.changed ? '<span class="badge badge-info">~' + dc.changed + '</span>' : '')
-                : '<span class="badge badge-neutral">No diff</span>')
+                : '<span class="badge badge-neutral">無變動</span>')
             : '') +
-          '<button type="button" class="btn btn-subtle" data-slot="' + esc(sn.scheduledFor) + '" style="padding:0.26rem 0.6rem;font-size:0.77rem">Inspect</button>' +
-          '<a class="btn btn-subtle" href="/detailed/' + d + '/snapshot/' + encodeURIComponent(sn.scheduledFor) + '" style="padding:0.26rem 0.55rem;font-size:0.77rem" title="Open snapshot permalink">↗</a>' +
+          '<button type="button" class="btn btn-subtle" data-slot="' + esc(sn.scheduledFor) + '" style="padding:0.26rem 0.6rem;font-size:0.77rem">查看</button>' +
+          '<a class="btn btn-subtle" href="/detailed/' + d + '/snapshot/' + encodeURIComponent(sn.scheduledFor) + '" style="padding:0.26rem 0.55rem;font-size:0.77rem" title="開啟快照連結">↗</a>' +
           '</div></div>';
       }
 
       body.innerHTML =
         '<div class="toolbar">' +
         '<div class="toolbar-left">' +
-        '<button type="button" class="chip' + (!state.snapChangesOnly ? ' active' : '') + '" id="snapAllBtn">All recent (' + snaps.length + ')</button>' +
-        '<button type="button" class="chip' + (state.snapChangesOnly ? ' active' : '') + '" id="snapChgBtn">With changes only</button>' +
+        '<button type="button" class="chip' + (!state.snapChangesOnly ? ' active' : '') + '" id="snapAllBtn">全部近期記錄（' + snaps.length + ')</button>' +
+        '<button type="button" class="chip' + (state.snapChangesOnly ? ' active' : '') + '" id="snapChgBtn">只顯示有變動</button>' +
         '</div>' +
-        '<div class="toolbar-right"><a class="btn btn-subtle" href="/detailed/' + d + '" style="padding:0.32rem 0.68rem;font-size:0.79rem">Full paginated archive →</a></div>' +
+        '<div class="toolbar-right"><a class="btn btn-subtle" href="/detailed/' + d + '" style="padding:0.32rem 0.68rem;font-size:0.79rem">完整快照紀錄 →</a></div>' +
         '</div>' +
-        (visSnaps.length ? '<div class="timeline">' + tlHtml + '</div>' : '<div class="empty-state">No listing or floor-price changes across the most recent checks.</div>');
+        (visSnaps.length ? '<div class="timeline">' + tlHtml + '</div>' : '<div class="empty-state">近期的放售門票及最低價無變動。</div>');
 
       E('snapAllBtn').onclick = function () { state.snapChangesOnly = false; renderTabs(); };
       E('snapChgBtn').onclick = function () { state.snapChangesOnly = true; renderTabs(); };
@@ -2599,7 +2618,7 @@ const CLIENT_SCRIPT = String.raw`
 
     // Tab 3: Raw Starting-Price Observations
     if (!state.points.length) {
-      body.innerHTML = '<div class="empty-state">No starting-price observations in the selected time range.</div>';
+      body.innerHTML = '<div class="empty-state">所選時段沒有起步價記錄。</div>';
       return;
     }
     var recentPts = state.points.slice(-60).reverse();
@@ -2616,9 +2635,9 @@ const CLIENT_SCRIPT = String.raw`
         '</tr>';
     }
     body.innerHTML =
-      '<div class="table-wrap"><table><thead><tr><th>Observed At (HKT)</th><th class="num-right">Starting Price</th><th class="num-right">Step Change</th></tr></thead><tbody>' +
+      '<div class="table-wrap"><table><thead><tr><th>查閱時間（香港）</th><th class="num-right">起步價</th><th class="num-right">與上次比較</th></tr></thead><tbody>' +
       obsRows + '</tbody></table></div>' +
-      '<p style="margin:0.6rem 0 0;font-size:0.77rem;color:var(--text-muted)">Showing latest ' + recentPts.length + ' of ' + state.points.length + ' verified starting-price readings in range.</p>';
+      '<p style="margin:0.6rem 0 0;font-size:0.77rem;color:var(--text-muted)">顯示最近 ' + recentPts.length + '／' + state.points.length + ' 次已核實起步價記錄。</p>';
   }
 
   function bindDiffToggle() {
@@ -2631,12 +2650,12 @@ const CLIENT_SCRIPT = String.raw`
     }
   }
 
-  // Matrix View (All 26 Shows)
+  // Matrix View (全部 26 場)
   function renderMatrix() {
     var list = filteredShows(state.matrixSearch, state.matrixMonth, state.matrixSort);
     var wrap = E('matrixBody');
     if (!list.length) {
-      wrap.innerHTML = '<div class="empty-state">No shows match your filter.</div>';
+      wrap.innerHTML = '<div class="empty-state">沒有符合條件的場次。</div>';
       return;
     }
 
@@ -2660,14 +2679,14 @@ const CLIENT_SCRIPT = String.raw`
           '<div class="sections-mini" style="margin-top:0.75rem">' +
           SECTIONS.map(function (sec) {
             var v = sMin[sec];
-            return '<div class="sec-tile"><div class="sec-name">' + sec + '</div><div class="sec-price">' + (v ? priceExact(v.price) : '—') + '</div><div class="sec-row">' + (v && v.row ? 'Row ' + esc(v.row) : '—') + '</div></div>';
+            return '<div class="sec-tile"><div class="sec-name">'  + localTicketText(sec) + '</div><div class="sec-price">' + (v ? priceExact(v.price) : '—') + '</div><div class="sec-row">' + (v && v.row ? '排號 ' + esc(v.row) : '—') + '</div></div>';
           }).join('') +
           '</div></div>' +
           '<div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;padding-top:0.55rem;border-top:1px solid var(--border);font-size:0.77rem;color:var(--text-muted)">' +
-          '<span>' + (det ? (det.listingCount ? det.listingCount + ' listings' : 'Checked') + ' · ' + esc(fmtTime(det.observedAt)) : 'No detail snapshot') + '</span>' +
+          '<span>' + (det ? (det.listingCount ? det.listingCount + ' 筆放售' : '已查') + ' · ' + esc(fmtTime(det.observedAt)) : '尚無座位快照') + '</span>' +
           '<div style="display:flex;gap:0.35rem">' +
-          '<button type="button" class="btn btn-subtle" data-jump="' + d + '" style="padding:0.26rem 0.55rem;font-size:0.76rem">Trend</button>' +
-          '<a class="btn btn-subtle" href="/detailed/' + d + '" style="padding:0.26rem 0.55rem;font-size:0.76rem">History</a>' +
+          '<button type="button" class="btn btn-subtle" data-jump="' + d + '" style="padding:0.26rem 0.55rem;font-size:0.76rem">走勢</button>' +
+          '<a class="btn btn-subtle" href="/detailed/' + d + '" style="padding:0.26rem 0.55rem;font-size:0.76rem">紀錄</a>' +
           '</div></div></div>';
       }
       cards += '</div>';
@@ -2692,26 +2711,26 @@ const CLIENT_SCRIPT = String.raw`
           '<td class="num-right">' + (st2 ? priceExact(st2.low) : '—') + '</td>' +
           SECTIONS.map(function (sec) {
             var v = sm[sec];
-            return '<td class="num-right">' + (v ? '<b>' + priceExact(v.price) + '</b>' + (v.row ? '<div style="font-size:0.72rem;color:var(--text-muted)">Row ' + esc(v.row) + '</div>' : '') : '<span style="color:var(--text-muted)">—</span>') + '</td>';
+            return '<td class="num-right">' + (v ? '<b>' + priceExact(v.price) + '</b>' + (v.row ? '<div style="font-size:0.72rem;color:var(--text-muted)">排號 ' + esc(v.row) + '</div>' : '') : '<span style="color:var(--text-muted)">—</span>') + '</td>';
           }).join('') +
           '<td class="num-right">' + (dtDet && dtDet.listingCount ? dtDet.listingCount : '—') + '</td>' +
           '<td class="num-right"><div style="display:inline-flex;gap:0.35rem">' +
-          '<button type="button" class="btn btn-subtle" data-jump="' + dt + '" style="padding:0.26rem 0.58rem;font-size:0.77rem">Inspect</button>' +
-          '<a class="btn btn-subtle" href="/detailed/' + dt + '" style="padding:0.26rem 0.55rem;font-size:0.77rem">Snapshots</a>' +
-          (dtDet && dtDet.source ? '<a class="btn btn-subtle" href="' + esc(dtDet.source) + '" target="_blank" rel="noopener" style="padding:0.26rem 0.5rem;font-size:0.77rem" title="Open MoreTickets listings">↗</a>' : '') +
+          '<button type="button" class="btn btn-subtle" data-jump="' + dt + '" style="padding:0.26rem 0.58rem;font-size:0.77rem">查看</button>' +
+          '<a class="btn btn-subtle" href="/detailed/' + dt + '" style="padding:0.26rem 0.55rem;font-size:0.77rem">快照</a>' +
+          (dtDet && dtDet.source ? '<a class="btn btn-subtle" href="' + esc(dtDet.source) + '" target="_blank" rel="noopener" style="padding:0.26rem 0.5rem;font-size:0.77rem" title="到 MoreTickets 查看放售">↗</a>' : '') +
           '</div></td></tr>';
       }
       wrap.innerHTML =
         '<div class="table-wrap"><table><thead><tr>' +
-        '<th>Show &amp; Featured Album</th>' +
-        '<th class="num-right">From</th>' +
-        '<th class="num-right">24h Trend</th>' +
-        '<th class="num-right">24h Low</th>' +
-        '<th class="num-right">Stalls</th>' +
-        '<th class="num-right">Circle</th>' +
-        '<th class="num-right">Gallery</th>' +
-        '<th class="num-right">Listings</th>' +
-        '<th class="num-right">Actions</th>' +
+        '<th>場次及專輯</th>' +
+        '<th class="num-right">起步價</th>' +
+        '<th class="num-right">24 小時走勢</th>' +
+        '<th class="num-right">24 小時最低價</th>' +
+        '<th class="num-right">堂座</th>' +
+        '<th class="num-right">樓座</th>' +
+        '<th class="num-right">高座</th>' +
+        '<th class="num-right">放售數量</th>' +
+        '<th class="num-right">操作</th>' +
         '</tr></thead><tbody>' + rows + '</tbody></table></div>';
     }
 
@@ -2728,8 +2747,8 @@ const CLIENT_SCRIPT = String.raw`
     var mTitle = E('snapModalTitle');
     var mBody = E('snapModalBody');
     modal.classList.add('open');
-    mTitle.textContent = fmtShowShort(date) + ' · Loading snapshot…';
-    mBody.innerHTML = '<div class="empty-state">Fetching captured listings and diff…</div>';
+    mTitle.textContent = fmtShowShort(date) + ' · 正在載入快照…';
+    mBody.innerHTML = '<div class="empty-state">正在載入放售及變動…</div>';
     try {
       var res = await fetch('/api/show-detail?date=' + encodeURIComponent(date) + '&slot=' + encodeURIComponent(slot), { cache: 'no-store' });
       if (!res.ok) throw new Error();
@@ -2742,29 +2761,29 @@ const CLIENT_SCRIPT = String.raw`
       for (var i = 0; i < ls.length; i++) {
         var it = ls[i];
         var stg = detectSectionTag(it.section);
-        listRows += '<tr><td>' + (stg ? '<span class="sec-pill sec-' + stg + '">' + stg + '</span> ' : '') + esc(it.section || '—') + '</td>' +
-          '<td>' + esc(it.seat || '—') + '</td><td class="num-right"><b>' + priceExact(it.price) + '</b></td>' +
-          '<td>' + esc(it.ticketType || '—') + '</td><td>' + esc(it.delivery || '—') + '</td><td>' + esc(it.seller || '—') + '</td></tr>';
+        listRows += '<tr><td>' + (stg ? '<span class="sec-pill sec-' + stg + '">' + localTicketText(stg) + '</span> ' : '') + esc(localTicketText(it.section || '—')) + '</td>' +
+          '<td>' + esc(localTicketText(it.seat || '—')) + '</td><td class="num-right"><b>' + priceExact(it.price) + '</b></td>' +
+          '<td>' + esc(localTicketText(it.ticketType || '—')) + '</td><td>' + esc(localTicketText(it.delivery || '—')) + '</td><td>' + esc(it.seller || '—') + '</td></tr>';
       }
       mBody.innerHTML =
         '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;margin-bottom:0.8rem">' +
-        '<div>Lowest visible: <b>' + priceExact(cur.cheapestVisible) + '</b> ' + (step ? deltaBadge(step) : '') +
-        ' · ' + ls.length + ' listings captured</div>' +
+        '<div>可見最低價：<b>' + priceExact(cur.cheapestVisible) + '</b> ' + (step ? deltaBadge(step) : '') +
+        ' · ' + ls.length + ' 筆放售記錄</div>' +
         '<div style="display:flex;gap:0.4rem">' +
-        (data.prevSlot ? '<button type="button" class="btn btn-subtle" id="modalPrevSnap" style="padding:0.28rem 0.6rem;font-size:0.78rem">← Older check</button>' : '') +
-        (data.nextSlot ? '<button type="button" class="btn btn-subtle" id="modalNextSnap" style="padding:0.28rem 0.6rem;font-size:0.78rem">Newer check →</button>' : '') +
-        '<a class="btn btn-subtle" href="/detailed/' + date + '/snapshot/' + encodeURIComponent(cur.scheduledFor) + '" style="padding:0.28rem 0.6rem;font-size:0.78rem">Permalink ↗</a>' +
+        (data.prevSlot ? '<button type="button" class="btn btn-subtle" id="modalPrevSnap" style="padding:0.28rem 0.6rem;font-size:0.78rem">← 較早記錄</button>' : '') +
+        (data.nextSlot ? '<button type="button" class="btn btn-subtle" id="modalNextSnap" style="padding:0.28rem 0.6rem;font-size:0.78rem">較新記錄 →</button>' : '') +
+        '<a class="btn btn-subtle" href="/detailed/' + date + '/snapshot/' + encodeURIComponent(cur.scheduledFor) + '" style="padding:0.28rem 0.6rem;font-size:0.78rem">快照連結 ↗</a>' +
         '</div></div>' +
-        '<div class="diff-banner"><div style="font-weight:640;font-size:0.84rem">Changes since prior 15m check</div>' +
+        '<div class="diff-banner"><div style="font-weight:640;font-size:0.84rem">與上次 15 分鐘快照比較</div>' +
         renderDiffGroupsHtml(data.diff) + '</div>' +
         (ls.length
-          ? '<div class="table-wrap"><table><thead><tr><th>Section</th><th>Seat</th><th class="num-right">Price</th><th>Type</th><th>Delivery</th><th>Seller</th></tr></thead><tbody>' + listRows + '</tbody></table></div>'
-          : '<div class="empty-state">Only price summary was stored for this check.</div>');
+          ? '<div class="table-wrap"><table><thead><tr><th>分區</th><th>座位</th><th class="num-right">票價</th><th>票種</th><th>交收</th><th>賣家</th></tr></thead><tbody>' + listRows + '</tbody></table></div>'
+          : '<div class="empty-state">這次只儲存了票價摘要。</div>');
 
       if (data.prevSlot) E('modalPrevSnap').onclick = function () { openSnapshotModal(date, data.prevSlot); };
       if (data.nextSlot) E('modalNextSnap').onclick = function () { openSnapshotModal(date, data.nextSlot); };
     } catch (e) {
-      mBody.innerHTML = '<div class="empty-state">Could not load this snapshot. Try opening the <a href="/detailed/' + date + '" style="color:var(--accent)">archive page</a>.</div>';
+      mBody.innerHTML = '<div class="empty-state">未能載入這份快照，可開啟<a href="/detailed/' + date + '" style="color:var(--accent)">快照紀錄</a>.</div>';
     }
   }
 
@@ -2855,7 +2874,7 @@ const CLIENT_SCRIPT = String.raw`
   }
 
   async function boot(isRefresh) {
-    setLiveStatus('loading', isRefresh ? 'Refreshing…' : 'Syncing…');
+    setLiveStatus('loading', isRefresh ? '正在更新…' : '正在載入…');
     try {
       var res = await fetch('/api/shows', { cache: 'no-store' });
       if (!res.ok) throw new Error();
@@ -2878,9 +2897,9 @@ const CLIENT_SCRIPT = String.raw`
           loadShowDetail(state.selectedDate, true)
         ]);
       }
-      setLiveStatus('', 'Synced ' + fmtTime(new Date().toISOString()) + ' HKT');
+      setLiveStatus('', '已更新： ' + fmtTime(new Date().toISOString()) + '（香港時間）');
     } catch (e) {
-      setLiveStatus('error', 'Sync unavailable — retry');
+      setLiveStatus('error', '未能更新，請重試');
     }
   }
 
@@ -2983,7 +3002,7 @@ const CLIENT_SCRIPT = String.raw`
     if (idx >= 0 && idx < state.showDates.length - 1) selectShow(state.showDates[idx + 1], false);
   };
 
-  // Snapshot Modal Dismiss
+  // 快照 Modal Dismiss
   E('snapModalClose').onclick = closeSnapshotModal;
   E('snapModal').onclick = function (e) {
     if (e.target === this) closeSnapshotModal();
@@ -3035,167 +3054,167 @@ const CLIENT_SCRIPT = String.raw`
 
 function renderMainDashboardPage() {
   return (
-    '<!doctype html><html lang="en"><head><meta charset="utf-8">' +
+    '<!doctype html><html lang="zh-HK"><head><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">' +
-    '<meta name="theme-color" content="#090b10">' +
-    "<title>Eason · MoreTickets Price Watch</title>" +
+    '<meta name="theme-color" content="#f5efe5">' +
+    "<title>陳奕迅錄音會｜MoreTickets 票價追蹤</title>" +
     "<style>" + SHARED_CSS + "</style></head><body>" +
     renderTopBar(
       "explorer",
-      '<span id="syncLabel" class="sync-label">Syncing…</span>' +
-      '<button type="button" id="refreshBtn" class="btn btn-subtle" title="Refresh observations">Refresh</button>'
+      '<span id="syncLabel" class="sync-label">正在載入…</span>' +
+      '<button type="button" id="refreshBtn" class="btn btn-subtle" title="更新記錄">更新</button>'
     ) +
     '<main class="shell">' +
     // Residency Market Pulse Ribbon
-    '<section class="pulse-grid" aria-label="Residency market pulse">' +
-    '<button type="button" class="pulse-card" id="pulseLowest"><span class="pulse-label">Lowest Entry Night</span><span class="pulse-val">—</span><span class="pulse-sub">Loading…</span></button>' +
-    '<button type="button" class="pulse-card" id="pulseDrop"><span class="pulse-label">24h Price Momentum</span><span class="pulse-val">—</span><span class="pulse-sub">Loading…</span></button>' +
-    '<div class="pulse-card" id="pulseSpread"><span class="pulse-label">Residency Spread</span><span class="pulse-val">—</span><span class="pulse-sub">26 Recording Sessions shows</span></div>' +
-    '<button type="button" class="pulse-card" id="pulseInventory"><span class="pulse-label">1-Ticket Inventory</span><span class="pulse-val">—</span><span class="pulse-sub">15m check cadence</span></button>' +
+    '<section class="pulse-grid" aria-label="票價概覽">' +
+    '<button type="button" class="pulse-card" id="pulseLowest"><span class="pulse-label">最低起步價場次</span><span class="pulse-val">—</span><span class="pulse-sub">正在載入…</span></button>' +
+    '<button type="button" class="pulse-card" id="pulseDrop"><span class="pulse-label">近 24 小時票價變化</span><span class="pulse-val">—</span><span class="pulse-sub">正在載入…</span></button>' +
+    '<div class="pulse-card" id="pulseSpread"><span class="pulse-label">各場起步價範圍</span><span class="pulse-val">—</span><span class="pulse-sub">全部 26 場錄音會</span></div>' +
+    '<button type="button" class="pulse-card" id="pulseInventory"><span class="pulse-label">單張門票供應</span><span class="pulse-val">—</span><span class="pulse-sub">每 15 分鐘查一次</span></button>' +
     "</section>" +
 
-    // View 1: Master-Detail Show Explorer
+    // View 1: Master-Detail 場次一覽
     '<div id="explorerView">' +
     '<div class="mobile-picker-bar">' +
-    '<button type="button" class="mobile-step-btn" id="mobPrev" aria-label="Previous show">‹</button>' +
+    '<button type="button" class="mobile-step-btn" id="mobPrev" aria-label="上一場">‹</button>' +
     '<button type="button" class="mobile-picker-trigger" id="mobTrigger">' +
-    '<span class="mobile-picker-title" id="mobShowTitle">Select show…</span>' +
+    '<span class="mobile-picker-title" id="mobShowTitle">選擇場次…</span>' +
     '<span style="display:flex;align-items:center;gap:0.35rem;flex-shrink:0"><b id="mobShowPrice" class="num" style="font-size:0.86rem;color:var(--accent)">—</b><span style="color:var(--text-muted);font-size:0.75rem">▾</span></span>' +
     "</button>" +
-    '<button type="button" class="mobile-step-btn" id="mobNext" aria-label="Next show">›</button>' +
+    '<button type="button" class="mobile-step-btn" id="mobNext" aria-label="下一場">›</button>' +
     "</div>" +
     '<div id="sheetBackdrop" class="sheet-backdrop"></div>' +
 
     '<div class="workspace">' +
     // Left Rail
-    '<aside class="rail" id="showRail" aria-label="All 26 concert nights">' +
+    '<aside class="rail" id="showRail" aria-label="全部 26 場錄音會">' +
     '<div class="rail-head">' +
-    '<div class="rail-sheet-top"><span class="rail-sheet-title">Select Concert Night (26)</span><button type="button" class="btn btn-subtle" id="railSheetClose" style="padding:0.22rem 0.58rem;font-size:0.76rem">Done</button></div>' +
+    '<div class="rail-sheet-top"><span class="rail-sheet-title">選擇場次（26 場）</span><button type="button" class="btn btn-subtle" id="railSheetClose" style="padding:0.22rem 0.58rem;font-size:0.76rem">完成</button></div>' +
     '<div class="search-box">' +
-    '<input type="search" id="railSearch" placeholder="Search album or date…" aria-label="Search album or date">' +
+    '<input type="search" id="railSearch" placeholder="搜尋專輯或日期…" aria-label="搜尋專輯或日期">' +
     '<span class="search-hint" id="railHint">/</span>' +
-    '<button type="button" class="search-clear" id="railClear" style="display:none" aria-label="Clear search">×</button>' +
+    '<button type="button" class="search-clear" id="railClear" style="display:none" aria-label="清除搜尋">×</button>' +
     "</div>" +
     '<div class="filter-row">' +
     '<div class="chip-group">' +
-    '<button type="button" class="chip active" data-rmonth="all">All</button>' +
-    '<button type="button" class="chip" data-rmonth="12">Dec</button>' +
-    '<button type="button" class="chip" data-rmonth="01">Jan</button>' +
-    '<button type="button" class="chip" data-rmonth="02">Feb</button>' +
-    '<button type="button" class="chip" data-rmonth="wknd">Wknd</button>' +
+    '<button type="button" class="chip active" data-rmonth="all">全部</button>' +
+    '<button type="button" class="chip" data-rmonth="12">12 月</button>' +
+    '<button type="button" class="chip" data-rmonth="01">1 月</button>' +
+    '<button type="button" class="chip" data-rmonth="02">2 月</button>' +
+    '<button type="button" class="chip" data-rmonth="wknd">週末</button>' +
     "</div>" +
-    '<select id="railSort" class="mini-select" aria-label="Sort shows">' +
-    '<option value="date">By Date</option>' +
-    '<option value="price">Cheapest</option>' +
-    '<option value="drop">24h Drop</option>' +
+    '<select id="railSort" class="mini-select" aria-label="場次排序">' +
+    '<option value="date">按日期</option>' +
+    '<option value="price">票價最低</option>' +
+    '<option value="drop">24 小時跌幅</option>' +
     "</select></div></div>" +
-    '<div class="rail-list" id="railList" role="listbox" aria-label="Tracked shows"></div>' +
+    '<div class="rail-list" id="railList" role="listbox" aria-label="追蹤場次"></div>' +
     "</aside>" +
 
     // Right Stage
     '<div class="stage">' +
     '<section class="panel" aria-labelledby="heroTitle">' +
     '<div class="hero-top">' +
-    '<div><div class="hero-eyebrow" id="heroEyebrow">Recording Sessions</div>' +
-    '<h1 class="hero-title" id="heroTitle">Loading show…</h1>' +
+    '<div><div class="hero-eyebrow" id="heroEyebrow">錄音會</div>' +
+    '<h1 class="hero-title" id="heroTitle">正在載入場次…</h1>' +
     '<p class="hero-album" id="heroAlbum">—</p></div>' +
     '<div class="hero-actions">' +
-    '<a id="heroHistoryBtn" class="btn btn-subtle" href="/detailed">Snapshot Archive</a>' +
-    '<a id="heroBuyBtn" class="btn btn-primary" href="' + MORETICKETS_URL + '" target="_blank" rel="noopener">Pick Seats on MoreTickets ↗</a>' +
+    '<a id="heroHistoryBtn" class="btn btn-subtle" href="/detailed">快照紀錄</a>' +
+    '<a id="heroBuyBtn" class="btn btn-primary" href="' + MORETICKETS_URL + '" target="_blank" rel="noopener">在 MoreTickets 選位 ↗</a>' +
     "</div></div>" +
 
     '<div class="kpi-grid">' +
     '<div class="kpi-box">' +
-    '<div class="kpi-label"><span>Starting Price</span></div>' +
+    '<div class="kpi-label"><span>起步價</span></div>' +
     '<div class="kpi-main" id="kpiCurrent">—</div>' +
-    '<div class="kpi-foot" id="kpiUpdated">Loading verified observations…</div>' +
+    '<div class="kpi-foot" id="kpiUpdated">正在載入票價記錄…</div>' +
     "</div>" +
     '<div class="kpi-box">' +
-    '<div class="kpi-label"><span>Window Low – High</span><span id="kpiRangeBadge"></span></div>' +
+    '<div class="kpi-label"><span>所選時段最低至最高</span><span id="kpiRangeBadge"></span></div>' +
     '<div id="kpiRangeMain">—</div>' +
     '<div class="kpi-foot" id="kpiRangeFoot">—</div>' +
     "</div>" +
     '<div class="kpi-box">' +
-    '<div class="kpi-label"><span>1-Ticket Section Floors</span><span id="kpiSectionMeta" style="text-transform:none;letter-spacing:0;font-weight:500"></span></div>' +
+    '<div class="kpi-label"><span>各區單張最低價</span><span id="kpiSectionMeta" style="text-transform:none;letter-spacing:0;font-weight:500"></span></div>' +
     '<div class="sections-mini" id="kpiSections"></div>' +
     "</div></div></section>" +
 
     // Price Trajectory Chart
     '<section class="panel" aria-labelledby="chartHeading">' +
     '<div class="panel-head">' +
-    '<div><h2 class="panel-title" id="chartHeading">Starting-Price Trajectory</h2></div>' +
-    '<div class="seg-group" role="group" aria-label="Time range">' +
-    '<button type="button" class="seg-btn active" data-range="1">24H</button>' +
-    '<button type="button" class="seg-btn" data-range="7">7D</button>' +
-    '<button type="button" class="seg-btn" data-range="30">30D</button>' +
-    '<button type="button" class="seg-btn" data-range="all">ALL</button>' +
+    '<div><h2 class="panel-title" id="chartHeading">起步價走勢</h2></div>' +
+    '<div class="seg-group" role="group" aria-label="時間範圍">' +
+    '<button type="button" class="seg-btn active" data-range="1">24 小時</button>' +
+    '<button type="button" class="seg-btn" data-range="7">7 天</button>' +
+    '<button type="button" class="seg-btn" data-range="30">30 天</button>' +
+    '<button type="button" class="seg-btn" data-range="all">全部</button>' +
     "</div></div>" +
-    '<div class="chart-readout" id="chartReadout" role="status"><span>Loading observations…</span><span></span></div>' +
-    '<div class="chart-wrap"><svg id="chart" role="img" aria-label="Starting price over time"></svg></div>' +
+    '<div class="chart-readout" id="chartReadout" role="status"><span>正在載入票價…</span><span></span></div>' +
+    '<div class="chart-wrap"><svg id="chart" role="img" aria-label="起步價走勢"></svg></div>' +
     "</section>" +
 
     // Integrated Show Listings, Snapshots & Readings Tabs
-    '<section class="panel" aria-label="Show listings and history">' +
+    '<section class="panel" aria-label="門票放售與記錄">' +
     '<div class="tabs-bar">' +
     '<div class="tab-list" role="tablist">' +
-    '<button type="button" class="tab-btn active" data-tab="listings">Ticket Listings <span class="tab-count" id="countListings">0</span></button>' +
-    '<button type="button" class="tab-btn" data-tab="snapshots">15m Snapshot Diffs <span class="tab-count" id="countSnapshots">0</span></button>' +
-    '<button type="button" class="tab-btn" data-tab="readings">Price Log <span class="tab-count" id="countReadings">0</span></button>' +
+    '<button type="button" class="tab-btn active" data-tab="listings">門票放售 <span class="tab-count" id="countListings">0</span></button>' +
+    '<button type="button" class="tab-btn" data-tab="snapshots">快照變動 <span class="tab-count" id="countSnapshots">0</span></button>' +
+    '<button type="button" class="tab-btn" data-tab="readings">票價記錄 <span class="tab-count" id="countReadings">0</span></button>' +
     "</div></div>" +
     '<div id="tabContent"></div>' +
     "</section></div></div></div>" +
 
-    // View 2: All 26 Shows Comparison Matrix
-    '<section id="matrixView" style="display:none" aria-label="All 26 shows comparison">' +
+    // View 2: 全部 26 場 Comparison Matrix
+    '<section id="matrixView" style="display:none" aria-label="全部 26 場票價比較">' +
     '<div class="panel">' +
     '<div class="panel-head">' +
-    '<div><h1 class="panel-title" style="font-size:1.25rem">All 26 Recording Sessions Shows</h1>' +
-    '<p class="panel-sub">Compare starting prices, 24-hour trends, and 1-ticket section floors across the full residency.</p></div>' +
+    '<div><h1 class="panel-title" style="font-size:1.25rem">全部 26 場錄音會</h1>' +
+    '<p class="panel-sub">比較各場起步價、24 小時走勢和每區單張最低價。</p></div>' +
     '<div class="seg-group">' +
-    '<button type="button" class="seg-btn active" data-mlayout="table">Table</button>' +
-    '<button type="button" class="seg-btn" data-mlayout="cards">Cards</button>' +
+    '<button type="button" class="seg-btn active" data-mlayout="table">表格</button>' +
+    '<button type="button" class="seg-btn" data-mlayout="cards">卡片</button>' +
     "</div></div>" +
     '<div class="toolbar">' +
     '<div class="toolbar-left">' +
-    '<input type="search" id="matrixSearch" class="input-sm" placeholder="Filter by album or date…">' +
+    '<input type="search" id="matrixSearch" class="input-sm" placeholder="按專輯或日期搜尋…">' +
     '<div class="chip-group">' +
-    '<button type="button" class="chip active" data-mmonth="all">All (26)</button>' +
-    '<button type="button" class="chip" data-mmonth="12">Dec</button>' +
-    '<button type="button" class="chip" data-mmonth="01">Jan</button>' +
-    '<button type="button" class="chip" data-mmonth="02">Feb</button>' +
-    '<button type="button" class="chip" data-mmonth="wknd">Weekends</button>' +
+    '<button type="button" class="chip active" data-mmonth="all">全部（26)</button>' +
+    '<button type="button" class="chip" data-mmonth="12">12 月</button>' +
+    '<button type="button" class="chip" data-mmonth="01">1 月</button>' +
+    '<button type="button" class="chip" data-mmonth="02">2 月</button>' +
+    '<button type="button" class="chip" data-mmonth="wknd">週末</button>' +
     "</div></div>" +
     '<div class="toolbar-right">' +
-    '<select id="matrixSort" class="mini-select" aria-label="Sort matrix">' +
-    '<option value="date">Sort: Show Date</option>' +
-    '<option value="price">Sort: Lowest From</option>' +
-    '<option value="drop">Sort: 24h Drop</option>' +
-    '<option value="stalls">Sort: Stalls Floor</option>' +
-    '<option value="circle">Sort: Circle Floor</option>' +
-    '<option value="gallery">Sort: Gallery Floor</option>' +
-    '<option value="listings">Sort: Most Listings</option>' +
+    '<select id="matrixSort" class="mini-select" aria-label="場次排序">' +
+    '<option value="date">排序：場次日期</option>' +
+    '<option value="price">排序：起步價</option>' +
+    '<option value="drop">排序：24 小時跌幅</option>' +
+    '<option value="stalls">排序：堂座最低價</option>' +
+    '<option value="circle">排序：樓座最低價</option>' +
+    '<option value="gallery">排序：高座最低價</option>' +
+    '<option value="listings">排序：放售數量</option>' +
     "</select></div></div>" +
     '<div id="matrixBody"></div>' +
     "</div></section>" +
 
     '<footer class="site-footer">' +
-    "<div>Advertised HKD “from” &amp; lowest visible 1-ticket listing prices before checkout fees. Lines break when checks are &gt;20m apart.</div>" +
-    '<div class="kbd-legend">Shortcuts: <kbd>/</kbd> Search · <kbd>J</kbd>/<kbd>K</kbd> Next/Prev show</div>' +
+    "<div>起步價及可見單張票價以港幣計，未包括結帳費用。相隔超過 20 分鐘的記錄不連線。</div>" +
+    '<div class="kbd-legend">快捷鍵：<kbd>/</kbd> 搜尋 ·<kbd>J</kbd>/<kbd>K</kbd> 下一場／上一場</div>' +
     "</footer></main>" +
 
-    // Snapshot Inspector Modal
+    // 快照 Inspector Modal
     '<div class="backdrop" id="snapModal" role="dialog" aria-modal="true" aria-labelledby="snapModalTitle">' +
     '<div class="modal-card">' +
-    '<div class="modal-head"><h3 id="snapModalTitle" style="margin:0;font-size:1rem">Snapshot</h3>' +
-    '<button type="button" class="btn btn-subtle" id="snapModalClose" style="padding:0.28rem 0.65rem">Close</button></div>' +
+    '<div class="modal-head"><h3 id="snapModalTitle" style="margin:0;font-size:1rem">快照</h3>' +
+    '<button type="button" class="btn btn-subtle" id="snapModalClose" style="padding:0.28rem 0.65rem">關閉</button></div>' +
     '<div class="modal-body" id="snapModalBody"></div>' +
     "</div></div>" +
 
-    "<script>" + CLIENT_SCRIPT + "</script></body></html>"
+    "<script>" + localTicketText.toString() + "\n" + CLIENT_SCRIPT + "</script></body></html>"
   );
 }
 
-// SSR /detailed Page — All 26 Shows Section Matrix with Instant Filtering & Sorting
+// SSR /detailed Page — 全部 26 場 Section Matrix with Instant Filtering & Sorting
 async function detailPage(env) {
   const result = await env.DB.prepare(
     "SELECT data FROM (SELECT data, ROW_NUMBER() OVER (PARTITION BY show_date ORDER BY observed_at DESC, scheduled_for DESC) AS rank FROM detailed_observations) WHERE rank=1"
@@ -3240,7 +3259,7 @@ async function detailPage(env) {
           return (
             '<td class="num-right">' +
             (v
-              ? "<b>" + hkPrice(v.price) + "</b>" + (v.row ? '<div style="font-size:0.73rem;color:var(--text-muted)">Row ' + esc(v.row) + "</div>" : "")
+              ? "<b>" + hkPrice(v.price) + "</b>" + (v.row ? '<div style="font-size:0.73rem;color:var(--text-muted)">排號 ' + esc(v.row) + "</div>" : "")
               : '<span style="color:var(--text-muted)">—</span>') +
             "</td>"
           );
@@ -3259,14 +3278,14 @@ async function detailPage(env) {
         secCols +
         '<td class="num-right">' +
         (o
-          ? (o.listingCount ? "<b>" + o.listingCount + "</b>" : "Checked") +
-            '<div style="font-size:0.73rem;color:var(--text-muted)">' + esc(hkTime.format(new Date(o.observedAt))) + " HKT</div>"
-          : '<span style="color:var(--text-muted)">Pending</span>') +
+          ? (o.listingCount ? "<b>" + o.listingCount + "</b>" : "已查") +
+            '<div style="font-size:0.73rem;color:var(--text-muted)">' + esc(hkTime.format(new Date(o.observedAt))) + "（香港時間）</div>"
+          : '<span style="color:var(--text-muted)">待查</span>') +
         "</td>" +
         '<td class="num-right"><div style="display:inline-flex;gap:0.35rem">' +
-        '<a class="btn btn-subtle" href="/?show=' + d + '" style="padding:0.26rem 0.58rem;font-size:0.77rem">Trend</a>' +
-        '<a class="btn btn-subtle" href="/detailed/' + d + '" style="padding:0.26rem 0.58rem;font-size:0.77rem">Snapshots</a>' +
-        (o ? '<a class="btn btn-subtle" href="' + esc(o.source) + '" target="_blank" rel="noopener" style="padding:0.26rem 0.5rem;font-size:0.77rem" title="View MoreTickets listings">↗</a>' : "") +
+        '<a class="btn btn-subtle" href="/?show=' + d + '" style="padding:0.26rem 0.58rem;font-size:0.77rem">走勢</a>' +
+        '<a class="btn btn-subtle" href="/detailed/' + d + '" style="padding:0.26rem 0.58rem;font-size:0.77rem">快照</a>' +
+        (o ? '<a class="btn btn-subtle" href="' + esc(o.source) + '" target="_blank" rel="noopener" style="padding:0.26rem 0.5rem;font-size:0.77rem" title="到 MoreTickets 查看放售">↗</a>' : "") +
         "</div></td></tr>"
       );
     })
@@ -3313,59 +3332,59 @@ async function detailPage(env) {
 `;
 
   return html(
-    '<!doctype html><html lang="en"><head><meta charset="utf-8">' +
+    '<!doctype html><html lang="zh-HK"><head><meta charset="utf-8">' +
       '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">' +
-      '<meta name="theme-color" content="#090b10">' +
-      "<title>All 26 Shows · Detailed MoreTickets Prices</title>" +
+      '<meta name="theme-color" content="#f5efe5">' +
+      "<title>全部 26 場｜MoreTickets 分區票價</title>" +
       "<style>" + SHARED_CSS + "</style></head><body>" +
       renderTopBar("matrix") +
       '<main class="shell">' +
       '<section class="pulse-grid" style="grid-template-columns:repeat(3,minmax(0,1fr))">' +
-      '<div class="pulse-card"><span class="pulse-label">Detailed Coverage</span><span class="pulse-val">' +
-      Object.keys(details).length + " / 26 shows</span><span class=\"pulse-sub\">Checked every 15 minutes · 1 ticket</span></div>" +
-      '<div class="pulse-card"><span class="pulse-label">Lowest Visible Seat</span><span class="pulse-val">' +
+      '<div class="pulse-card"><span class="pulse-label">已查場次</span><span class="pulse-val">' +
+      Object.keys(details).length + " / 26 場</span><span class=\"pulse-sub\">單張門票 · 每 15 分鐘查一次</span></div>" +
+      '<div class="pulse-card"><span class="pulse-label">可見最低票價</span><span class="pulse-val">' +
       (cheapestShow ? hkPrice(cheapestShow.price) : "—") +
       '</span><span class="pulse-sub">' +
-      (cheapestShow ? esc(showShortFmt.format(new Date(cheapestShow.date + "T00:00:00Z")) + " · " + cheapestShow.album) : "Awaiting snapshots") +
+      (cheapestShow ? esc(showShortFmt.format(new Date(cheapestShow.date + "T00:00:00Z")) + " · " + cheapestShow.album) : "尚未有快照") +
       "</span></div>" +
-      '<div class="pulse-card"><span class="pulse-label">Active 1-Ticket Listings</span><span class="pulse-val">' +
+      '<div class="pulse-card"><span class="pulse-label">單張門票放售</span><span class="pulse-val">' +
       (totalListings ? totalListings.toLocaleString("en-HK") : "—") +
-      '</span><span class="pulse-sub">Lowest visible HKD prices before fees</span></div>' +
+      '</span><span class="pulse-sub">港幣最低票價，未計費用</span></div>' +
       "</section>" +
       '<section class="panel">' +
-      '<div class="panel-head"><div><h1 class="panel-title" style="font-size:1.3rem">Detailed 1-Ticket Prices by Section</h1>' +
-      '<p class="panel-sub">Lowest visible listing per section across all 26 Recording Sessions nights. A dash indicates no qualifying listing in that section.</p></div></div>' +
+      '<div class="panel-head"><div><h1 class="panel-title" style="font-size:1.3rem">各場單張門票分區票價</h1>' +
+      '<p class="panel-sub">比較全部 26 場的分區最低票價。「—」代表該區未見符合條件的門票。</p></div></div>' +
       '<div class="toolbar">' +
       '<div class="toolbar-left">' +
-      '<input type="search" id="detSearch" class="input-sm" placeholder="Filter by album or date…">' +
+      '<input type="search" id="detSearch" class="input-sm" placeholder="按專輯或日期搜尋…">' +
       '<div class="chip-group">' +
-      '<button type="button" class="chip active" data-dmonth="all">All (26)</button>' +
-      '<button type="button" class="chip" data-dmonth="12">Dec</button>' +
-      '<button type="button" class="chip" data-dmonth="01">Jan</button>' +
-      '<button type="button" class="chip" data-dmonth="02">Feb</button>' +
-      '<button type="button" class="chip" data-dmonth="wknd">Weekends</button>' +
+      '<button type="button" class="chip active" data-dmonth="all">全部（26)</button>' +
+      '<button type="button" class="chip" data-dmonth="12">12 月</button>' +
+      '<button type="button" class="chip" data-dmonth="01">1 月</button>' +
+      '<button type="button" class="chip" data-dmonth="02">2 月</button>' +
+      '<button type="button" class="chip" data-dmonth="wknd">週末</button>' +
       "</div></div>" +
       '<div class="toolbar-right">' +
-      '<select id="detSort" class="mini-select" aria-label="Sort shows">' +
-      '<option value="date">Sort: Show Date</option>' +
-      '<option value="price">Sort: Lowest Visible</option>' +
-      '<option value="stalls">Sort: Stalls Floor</option>' +
-      '<option value="circle">Sort: Circle Floor</option>' +
-      '<option value="gallery">Sort: Gallery Floor</option>' +
-      '<option value="listings">Sort: Most Listings</option>' +
+      '<select id="detSort" class="mini-select" aria-label="場次排序">' +
+      '<option value="date">排序：場次日期</option>' +
+      '<option value="price">排序：可見最低價</option>' +
+      '<option value="stalls">排序：堂座最低價</option>' +
+      '<option value="circle">排序：樓座最低價</option>' +
+      '<option value="gallery">排序：高座最低價</option>' +
+      '<option value="listings">排序：放售數量</option>' +
       "</select></div></div>" +
       '<div class="table-wrap"><table><thead><tr>' +
-      "<th>Show &amp; Featured Album</th>" +
-      '<th class="num-right">Lowest Visible</th>' +
-      '<th class="num-right">Stalls</th>' +
-      '<th class="num-right">Circle</th>' +
-      '<th class="num-right">Gallery</th>' +
-      '<th class="num-right">Listings &amp; Check</th>' +
-      '<th class="num-right">Actions</th>' +
+      "<th>場次及專輯</th>" +
+      '<th class="num-right">可見最低價</th>' +
+      '<th class="num-right">堂座</th>' +
+      '<th class="num-right">樓座</th>' +
+      '<th class="num-right">高座</th>' +
+      '<th class="num-right">放售數量及查閱時間</th>' +
+      '<th class="num-right">操作</th>' +
       '</tr></thead><tbody id="detRows">' +
       rowsHtml +
       "</tbody></table></div>" +
-      '<div id="detEmpty" class="empty-state" style="display:none;margin-top:0.75rem">No shows match your filter.</div>' +
+      '<div id="detEmpty" class="empty-state" style="display:none;margin-top:0.75rem">沒有符合條件的場次。</div>' +
       "</section></main><script>" +
       detailScript +
       "</script></body></html>"
@@ -3373,14 +3392,14 @@ async function detailPage(env) {
 }
 
 function showCardText(c) {
-  return [c.section, c.seat, hkPrice(c.price), c.seller && "Seller " + c.seller, c.delivery]
+  return [localTicketText(c.section), localTicketText(c.seat), hkPrice(c.price), c.seller && "賣家 " + c.seller, localTicketText(c.delivery)]
     .filter(Boolean)
     .map(esc)
     .join(" · ");
 }
 
 function renderServerDeltaBadge(change, suffix = "") {
-  if (!change) return '<span class="badge badge-neutral">Unchanged</span>';
+  if (!change) return '<span class="badge badge-neutral">無變動</span>';
   const cls = change < 0 ? "badge-good" : "badge-bad";
   const sign = change < 0 ? "−" : "+";
   return '<span class="badge ' + cls + '">' + sign + hkPrice(Math.abs(change)) + esc(suffix) + "</span>";
@@ -3388,15 +3407,15 @@ function renderServerDeltaBadge(change, suffix = "") {
 
 function drawDiff(diff) {
   if (!diff) {
-    return '<p style="color:var(--text-muted);font-size:0.85rem;margin:0.5rem 0 0">A complete previous snapshot is needed to compare individual listing cards.</p>';
+    return '<p style="color:var(--text-muted);font-size:0.85rem;margin:0.5rem 0 0">需要上一份完整快照才能比較個別放售項目。</p>';
   }
   if (!diff.added.length && !diff.removed.length && !diff.changed.length) {
-    return '<p style="color:var(--text-secondary);font-size:0.85rem;margin:0.5rem 0 0">No listing additions, removals, or matched price edits detected since the previous check.</p>';
+    return '<p style="color:var(--text-secondary);font-size:0.85rem;margin:0.5rem 0 0">與上次比較，沒有新增、移除或改價。</p>';
   }
   let out = '<div class="diff-groups">';
   if (diff.changed.length) {
     out +=
-      '<div class="diff-group"><h4 style="color:var(--info)">Matched Changes (' +
+      '<div class="diff-group"><h4 style="color:var(--info)">已配對的變動（' +
       diff.changed.length +
       ')</h4><ul class="diff-items">' +
       diff.changed
@@ -3409,7 +3428,7 @@ function drawDiff(diff) {
   }
   if (diff.added.length) {
     out +=
-      '<div class="diff-group"><h4 style="color:var(--good)">Appeared (' +
+      '<div class="diff-group"><h4 style="color:var(--good)">新增（' +
       diff.added.length +
       ')</h4><ul class="diff-items">' +
       diff.added.map((c) => "<li>" + showCardText(c) + "</li>").join("") +
@@ -3417,7 +3436,7 @@ function drawDiff(diff) {
   }
   if (diff.removed.length) {
     out +=
-      '<div class="diff-group"><h4 style="color:var(--bad)">Disappeared (' +
+      '<div class="diff-group"><h4 style="color:var(--bad)">移除（' +
       diff.removed.length +
       ')</h4><ul class="diff-items">' +
       diff.removed.map((c) => "<li>" + showCardText(c) + "</li>").join("") +
@@ -3429,14 +3448,14 @@ function drawDiff(diff) {
 
 function detailShell(title, breadcrumbsHtml, bodyHtml, scriptHtml = "") {
   return html(
-    '<!doctype html><html lang="en"><head><meta charset="utf-8">' +
+    '<!doctype html><html lang="zh-HK"><head><meta charset="utf-8">' +
       '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">' +
-      '<meta name="theme-color" content="#090b10">' +
+      '<meta name="theme-color" content="#f5efe5">' +
       "<title>" + esc(title) + "</title>" +
       "<style>" + SHARED_CSS + "</style></head><body>" +
       renderTopBar("") +
       '<main class="shell">' +
-      '<nav class="breadcrumbs" aria-label="Breadcrumb">' + breadcrumbsHtml + "</nav>" +
+      '<nav class="breadcrumbs" aria-label="所在頁面">' + breadcrumbsHtml + "</nav>" +
       bodyHtml +
       "</main>" +
       (scriptHtml ? "<script>" + scriptHtml + "</script>" : "") +
@@ -3452,14 +3471,14 @@ async function detailHistory(env, path) {
     (kind && !["before", "snapshot"].includes(kind)) ||
     Boolean(kind) !== Boolean(value)
   ) {
-    return json({ error: "Invalid show or time" }, 404);
+    return json({ error: "場次或時間無效" }, 404);
   }
   let time = null;
   if (value) {
     try {
       time = new Date(decodeURIComponent(value)).toISOString();
     } catch {
-      return json({ error: "Invalid time" }, 404);
+      return json({ error: "時間無效" }, 404);
     }
   }
 
@@ -3474,14 +3493,14 @@ async function detailHistory(env, path) {
     ]);
     const current = rows[0] && cleanDetail(JSON.parse(rows[0].data));
     const previous = rows[1] && cleanDetail(JSON.parse(rows[1].data));
-    if (!current || current.scheduledFor !== time) return json({ error: "Snapshot not found" }, 404);
+    if (!current || current.scheduledFor !== time) return json({ error: "找不到快照" }, 404);
     const nextSlot = newer[0]?.scheduled_for ?? null;
     const diff = compareListings(previous, current);
 
     const change = previous ? current.cheapestVisible - previous.cheapestVisible : null;
     const breadcrumbs =
-      '<a href="/">Show Explorer</a><span>/</span>' +
-      '<a href="/detailed">All 26 Shows</a><span>/</span>' +
+      '<a href="/">場次一覽</a><span>/</span>' +
+      '<a href="/detailed">全部 26 場</a><span>/</span>' +
       '<a href="/detailed/' + day + '">' + esc(formattedDay) + "</a><span>/</span>" +
       "<span>" + esc(stamp(current)) + "</span>";
 
@@ -3491,15 +3510,15 @@ async function detailHistory(env, path) {
         const m = (c.section || "").match(/^(Stalls|Circle|Gallery)\b/i);
         const sKey = m ? detailSections.find((s) => s.toLowerCase() === m[1].toLowerCase()) : "";
         return (
-          '<tr data-sec="' + sKey + '" data-search="' + esc([c.section, c.seat, c.seller, c.ticketType, c.delivery, c.flags].join(" ").toLowerCase()) + '">' +
-          "<td>" + (sKey ? '<span class="sec-pill sec-' + sKey + '">' + sKey + "</span> " : "") + "<b>" + esc(c.section || "—") + "</b></td>" +
-          "<td>" + esc(c.seat || "—") + "</td>" +
+          '<tr data-sec="' + sKey + '" data-search="' + esc([c.section, c.seat, c.seller, c.ticketType, c.delivery, c.flags, localTicketText([c.section,c.seat,c.ticketType,c.delivery,c.flags].join(" "))].join(" ").toLowerCase()) + '">' +
+          "<td>" + (sKey ? '<span class="sec-pill sec-' + sKey + '">'  + localTicketText(sKey) + "</span> " : "") + "<b>" + esc(localTicketText(c.section || "—")) + "</b></td>" +
+          "<td>" + esc(localTicketText(c.seat || "—")) + "</td>" +
           '<td class="num-right"><b>' + hkPrice(c.price) + "</b>" +
-          (c.price === current.cheapestVisible ? ' <span class="badge badge-good">Floor</span>' : "") + "</td>" +
+          (c.price === current.cheapestVisible ? ' <span class="badge badge-good">最低價</span>' : "") + "</td>" +
           "<td>" + esc(c.seller || "—") + "</td>" +
-          "<td>" + esc(c.ticketType || "—") + "</td>" +
-          "<td>" + esc(c.delivery || "—") + "</td>" +
-          '<td style="color:var(--text-secondary)">' + esc(c.flags || "—") + "</td></tr>"
+          "<td>" + esc(localTicketText(c.ticketType || "—")) + "</td>" +
+          "<td>" + esc(localTicketText(c.delivery || "—")) + "</td>" +
+          '<td style="color:var(--text-secondary)">' + esc(localTicketText(c.flags || "—")) + "</td></tr>"
         );
       })
       .join("");
@@ -3535,54 +3554,54 @@ async function detailHistory(env, path) {
     const body =
       '<section class="panel" style="margin-bottom:0.95rem">' +
       '<div class="hero-top"><div>' +
-      '<div class="hero-eyebrow">Point-in-time Snapshot · 1 Ticket</div>' +
+      '<div class="hero-eyebrow">單張門票快照</div>' +
       '<h1 class="hero-title">' + esc(formattedDay) + "</h1>" +
       '<p class="hero-album">' + esc(album) + "</p></div>" +
       '<div class="hero-actions">' +
-      (previous ? '<a class="btn btn-subtle" href="/detailed/' + day + "/snapshot/" + slotPath(previous.scheduledFor) + '">← Older check</a>' : "") +
-      (nextSlot ? '<a class="btn btn-subtle" href="/detailed/' + day + "/snapshot/" + slotPath(nextSlot) + '">Newer check →</a>' : "") +
-      '<a class="btn btn-subtle" href="/?show=' + day + '">Price Trend</a>' +
+      (previous ? '<a class="btn btn-subtle" href="/detailed/' + day + "/snapshot/" + slotPath(previous.scheduledFor) + '">← 較早記錄</a>' : "") +
+      (nextSlot ? '<a class="btn btn-subtle" href="/detailed/' + day + "/snapshot/" + slotPath(nextSlot) + '">較新記錄 →</a>' : "") +
+      '<a class="btn btn-subtle" href="/?show=' + day + '">票價走勢</a>' +
       '<a class="btn btn-primary" href="' + esc(current.source) + '" target="_blank" rel="noopener">MoreTickets ↗</a>' +
       "</div></div>" +
       '<div class="kpi-grid">' +
-      '<div class="kpi-box"><div class="kpi-label">Captured At</div><div class="kpi-main" style="font-size:1.2rem">' + esc(stamp(current)) + '</div><div class="kpi-foot">' +
-      listings.length + " cards saved" + (current.listingCount ? " of " + current.listingCount + " shown" : "") + " · " +
-      (current.complete ? "Complete view" : "Partial capture") + "</div></div>" +
-      '<div class="kpi-box"><div class="kpi-label">Lowest Visible</div><div class="kpi-main">' +
+      '<div class="kpi-box"><div class="kpi-label">記錄時間</div><div class="kpi-main" style="font-size:1.2rem">' + esc(stamp(current)) + '</div><div class="kpi-foot">' +
+      listings.length + " 筆已儲存" + (current.listingCount ? "／" + current.listingCount + " 筆顯示" : "") + " · " +
+      (current.complete ? "完整記錄" : "部分記錄") + "</div></div>" +
+      '<div class="kpi-box"><div class="kpi-label">可見最低價</div><div class="kpi-main">' +
       hkPrice(current.cheapestVisible) + " " + (previous ? renderServerDeltaBadge(change) : "") +
-      '</div><div class="kpi-foot">' + (previous ? "Prior check: " + hkPrice(previous.cheapestVisible) : "First recorded check") + "</div></div>" +
-      '<div class="kpi-box"><div class="kpi-label">Section Floors</div><div class="sections-mini">' +
+      '</div><div class="kpi-foot">' + (previous ? "上次查閱：" + hkPrice(previous.cheapestVisible) : "首次記錄") + "</div></div>" +
+      '<div class="kpi-box"><div class="kpi-label">分區最低價</div><div class="sections-mini">' +
       detailSections
         .map((k) => {
           const v = current.sectionMin[k];
-          return '<div class="sec-tile"><div class="sec-name">' + k + '</div><div class="sec-price">' + (v ? hkPrice(v.price) : "—") + '</div><div class="sec-row">' + (v?.row ? "Row " + esc(v.row) : "—") + "</div></div>";
+          return '<div class="sec-tile"><div class="sec-name">'  + localTicketText(k) + '</div><div class="sec-price">' + (v ? hkPrice(v.price) : "—") + '</div><div class="sec-row">' + (v?.row ? "排號 " + esc(v.row) : "—") + "</div></div>";
         })
         .join("") +
       "</div></div></div></section>" +
       '<section class="panel" style="margin-bottom:0.95rem">' +
-      '<h2 class="panel-title">Changes Since Previous Snapshot</h2>' +
+      '<h2 class="panel-title">與上一份快照比較</h2>' +
       (diff
-        ? '<p class="panel-sub">' + diff.added.length + " appeared · " + diff.removed.length + " disappeared · " + diff.changed.length + " matched listings changed</p>"
+        ? '<p class="panel-sub">' + diff.added.length + " 筆新增 · " + diff.removed.length + " 筆移除 · " + diff.changed.length + " 筆已配對項目有變動</p>"
         : "") +
       drawDiff(diff) +
-      '<p style="margin:0.75rem 0 0;font-size:0.76rem;color:var(--text-muted)">Without a stable listing ID, an edit may appear as one card disappearing and another appearing rather than a confirmed sale.</p>' +
+      '<p style="margin:0.75rem 0 0;font-size:0.76rem;color:var(--text-muted)">若未有穩定的放售編號，改動可能顯示為一筆移除和一筆新增，唔代表已售出。</p>' +
       "</section>" +
       '<section class="panel">' +
-      '<div class="panel-head"><h2 class="panel-title">Captured 1-Ticket Listings (' + listings.length + ")</h2></div>" +
+      '<div class="panel-head"><h2 class="panel-title">已記錄的單張門票（' + listings.length + ")</h2></div>" +
       (listings.length
         ? '<div class="toolbar"><div class="toolbar-left"><div class="chip-group">' +
-          '<button type="button" class="chip active" data-ssec="all">All (' + listings.length + ")</button>" +
-          '<button type="button" class="chip" data-ssec="Stalls">Stalls</button>' +
-          '<button type="button" class="chip" data-ssec="Circle">Circle</button>' +
-          '<button type="button" class="chip" data-ssec="Gallery">Gallery</button>' +
-          '</div></div><div class="toolbar-right"><input type="search" id="snapSearch" class="input-sm" placeholder="Filter row, seat, seller…"></div></div>' +
-          '<div class="table-wrap"><table><thead><tr><th>Section / Row</th><th>Seat</th><th class="num-right">HK$ / Ticket</th><th>Seller</th><th>Ticket Type</th><th>Delivery</th><th>Notes</th></tr></thead><tbody id="snapRows">' +
+          '<button type="button" class="chip active" data-ssec="all">全部（' + listings.length + ")</button>" +
+          '<button type="button" class="chip" data-ssec="Stalls">堂座</button>' +
+          '<button type="button" class="chip" data-ssec="Circle">樓座</button>' +
+          '<button type="button" class="chip" data-ssec="Gallery">高座</button>' +
+          '</div></div><div class="toolbar-right"><input type="search" id="snapSearch" class="input-sm" placeholder="搜尋排號、座位或賣家…"></div></div>' +
+          '<div class="table-wrap"><table><thead><tr><th>分區／排號</th><th>座位</th><th class="num-right">每張票價（港幣）</th><th>賣家</th><th>票種</th><th>交收</th><th>備註</th></tr></thead><tbody id="snapRows">' +
           tableRows +
           "</tbody></table></div>"
-        : '<div class="empty-state">Only the section price summary was saved for this older check.</div>') +
+        : '<div class="empty-state">這份較早快照只儲存了分區票價摘要。</div>') +
       "</section>";
 
-    return detailShell("Snapshot · " + formattedDay, breadcrumbs, body, snapScript);
+    return detailShell("快照 · " + formattedDay, breadcrumbs, body, snapScript);
   }
 
   const rows =
@@ -3612,19 +3631,19 @@ async function detailHistory(env, path) {
         '<div class="snap-row" data-changed="' + (hasActivity ? "1" : "0") + '">' +
         '<div class="snap-row-left">' +
         '<a class="snap-time" href="/detailed/' + day + "/snapshot/" + slotPath(o.scheduledFor) + '" style="color:var(--accent)">' + esc(stamp(o)) + "</a>" +
-        "<span>Floor <b>" + hkPrice(o.cheapestVisible) + "</b></span>" +
+        "<span>最低價 <b>" + hkPrice(o.cheapestVisible) + "</b></span>" +
         (delta ? renderServerDeltaBadge(delta) : "") +
-        (o.listingCount ? '<span style="color:var(--text-muted)">' + o.listingCount + " listings</span>" : "") +
+        (o.listingCount ? '<span style="color:var(--text-muted)">' + o.listingCount + " 筆放售</span>" : "") +
         "</div>" +
         '<div class="snap-row-right">' +
         (diff
           ? diff.added.length || diff.removed.length || diff.changed.length
-            ? (diff.added.length ? '<span class="badge badge-good">+' + diff.added.length + " appeared</span>" : "") +
-              (diff.removed.length ? '<span class="badge badge-bad">−' + diff.removed.length + " gone</span>" : "") +
-              (diff.changed.length ? '<span class="badge badge-info">' + diff.changed.length + " changed</span>" : "")
-            : '<span class="badge badge-neutral">No listing diff</span>'
-          : '<span class="badge badge-neutral">Summary</span>') +
-        '<a class="btn btn-subtle" href="/detailed/' + day + "/snapshot/" + slotPath(o.scheduledFor) + '" style="padding:0.26rem 0.6rem;font-size:0.77rem">Open →</a>' +
+            ? (diff.added.length ? '<span class="badge badge-good">+' + diff.added.length + " 筆新增</span>" : "") +
+              (diff.removed.length ? '<span class="badge badge-bad">−' + diff.removed.length + " 筆移除</span>" : "") +
+              (diff.changed.length ? '<span class="badge badge-info">' + diff.changed.length + " 筆變動</span>" : "")
+            : '<span class="badge badge-neutral">放售無變動</span>'
+          : '<span class="badge badge-neutral">摘要</span>') +
+        '<a class="btn btn-subtle" href="/detailed/' + day + "/snapshot/" + slotPath(o.scheduledFor) + '" style="padding:0.26rem 0.6rem;font-size:0.77rem">開啟 →</a>' +
         "</div></div>"
       );
     })
@@ -3650,53 +3669,53 @@ async function detailHistory(env, path) {
     : "";
 
   const breadcrumbs =
-    '<a href="/">Show Explorer</a><span>/</span>' +
-    '<a href="/detailed">All 26 Shows</a><span>/</span>' +
+    '<a href="/">場次一覽</a><span>/</span>' +
+    '<a href="/detailed">全部 26 場</a><span>/</span>' +
     "<span>" + esc(formattedDay) + "</span>";
 
   const body =
     '<section class="panel" style="margin-bottom:0.95rem">' +
     '<div class="hero-top"><div>' +
-    '<div class="hero-eyebrow">15-Minute Snapshot Archive · 1 Ticket</div>' +
+    '<div class="hero-eyebrow">單張門票快照紀錄 · 每 15 分鐘</div>' +
     '<h1 class="hero-title">' + esc(formattedDay) + "</h1>" +
     '<p class="hero-album">' + esc(album) + "</p></div>" +
     '<div class="hero-actions">' +
-    '<a class="btn btn-subtle" href="/?show=' + day + '">Interactive Price Chart</a>' +
+    '<a class="btn btn-subtle" href="/?show=' + day + '">票價走勢</a>' +
     (latestRec ? '<a class="btn btn-primary" href="' + esc(latestRec.source) + '" target="_blank" rel="noopener">MoreTickets ↗</a>' : "") +
     "</div></div></section>" +
     '<section class="panel">' +
     '<div class="toolbar">' +
-    '<div class="toolbar-left"><h2 class="panel-title">Snapshot Timeline</h2></div>' +
+    '<div class="toolbar-left"><h2 class="panel-title">快照時間軸</h2></div>' +
     (entries
       ? '<div class="toolbar-right"><div class="chip-group">' +
-        '<button type="button" class="chip active" id="hAll">All checks (' + Math.min(80, records.length) + ")</button>" +
-        '<button type="button" class="chip" id="hChg">With changes only</button>' +
+        '<button type="button" class="chip active" id="hAll">全部記錄（' + Math.min(80, records.length) + ")</button>" +
+        '<button type="button" class="chip" id="hChg">只顯示有變動</button>' +
         "</div></div>"
       : "") +
     "</div>" +
-    (entries ? '<div class="timeline">' + entries + "</div>" : '<div class="empty-state">No detailed observations recorded for this show yet.</div>') +
+    (entries ? '<div class="timeline">' + entries + "</div>" : '<div class="empty-state">此場尚未有座位快照。</div>') +
     (records.length > 80
-      ? '<div style="margin-top:1rem"><a class="btn btn-subtle" href="/detailed/' + day + "/before/" + slotPath(records[79].scheduledFor) + '">Older snapshots →</a></div>'
+      ? '<div style="margin-top:1rem"><a class="btn btn-subtle" href="/detailed/' + day + "/before/" + slotPath(records[79].scheduledFor) + '">較早快照 →</a></div>'
       : "") +
     "</section>";
 
-  return detailShell("Snapshot History · " + formattedDay, breadcrumbs, body, histScript);
+  return detailShell("快照紀錄 · " + formattedDay, breadcrumbs, body, histScript);
 }
 
 async function saveDetails(req, env, u) {
-  if (req.headers.get("origin") && req.headers.get("origin") !== u.origin) return json({ error: "Unexpected origin" }, 403);
-  if (!req.headers.get("content-type")?.startsWith("application/json")) return json({ error: "Expected JSON" }, 415);
+  if (req.headers.get("origin") && req.headers.get("origin") !== u.origin) return json({ error: "來源不符" }, 403);
+  if (!req.headers.get("content-type")?.startsWith("application/json")) return json({ error: "需要 JSON 格式" }, 415);
   const body = await req.text();
-  if (body.length > 100000) return json({ error: "Batch too large" }, 413);
+  if (body.length > 100000) return json({ error: "資料量過大" }, 413);
   let parsed;
   try {
     parsed = JSON.parse(body);
   } catch {
-    return json({ error: "Malformed JSON" }, 400);
+    return json({ error: "JSON 格式無效" }, 400);
   }
-  if (!Array.isArray(parsed) || !parsed.length || parsed.length > 100) return json({ error: "Invalid detail batch" }, 400);
+  if (!Array.isArray(parsed) || !parsed.length || parsed.length > 100) return json({ error: "座位記錄格式無效" }, 400);
   const list = parsed.map(cleanDetail);
-  if (list.some((x) => !x)) return json({ error: "Invalid detail batch" }, 400);
+  if (list.some((x) => !x)) return json({ error: "座位記錄格式無效" }, 400);
   const rows = await env.DB.batch(
     list.map((o) =>
       env.DB.prepare("INSERT OR IGNORE INTO detailed_observations (show_date, scheduled_for, observed_at, data) VALUES (?, ?, ?, ?)").bind(
@@ -3796,39 +3815,39 @@ function combinedTicketOffers(single, pair) {
 
 function pairPage(title, body) {
   const css = 'main{max-width:1100px;margin:auto;padding:clamp(16px,4vw,42px)}nav{display:flex;flex-wrap:wrap;gap:18px;margin-bottom:24px}nav a,main a{color:var(--accent)}.pgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,225px),1fr));gap:12px;margin-top:20px}.pcard{padding:14px;border:1px solid var(--border);border-radius:12px;background:var(--surface)}.pcard h2{font-size:1rem;margin:0 0 5px}.dim{color:var(--text-secondary)}.table-wrap{overflow-x:auto}.pprice{font-size:1.15rem;font-weight:650}.phistory li{margin:9px 0}.pfilters{margin:12px 0}.pprice strong{color:var(--accent)}';
-  return html('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(title)+'</title><style>'+SHARED_CSS+css+'</style></head><body><main><nav aria-label="Dashboard views"><a href="/">Show Explorer</a><a href="/detailed">All 26 Shows</a><a href="/pairs">Adjacent Pair Archive</a></nav>'+body+'</main></body></html>');
+  return html('<!doctype html><html lang="zh-HK"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(title)+'</title><style>'+SHARED_CSS+css+'</style></head><body><main><nav aria-label="頁面導覽"><a href="/">場次一覽</a><a href="/detailed">全部 26 場</a><a href="/pairs">連位紀錄</a></nav>'+body+'</main></body></html>');
 }
-const pairAmounts = n => Number.isFinite(n) ? '<strong>'+hkPrice(2*n)+'</strong> per pair · '+hkPrice(n)+' per ticket' : '—';
+const pairAmounts = n => Number.isFinite(n) ? '<strong>'+hkPrice(n)+'</strong>' : '—';
 async function pairRoute(env, pathname) {
   const [, , date, kind, encoded, extra] = pathname.replace(/\/$/,'').split('/');
   const db=env.PAIRS_DB;
-  if (!db) return pairPage("Adjacent pairs",'<h1>Adjacent pairs</h1><p>Pair recording is not available yet.</p>');
+  if (!db) return pairPage("連位門票",'<h1>連位門票</h1><p>暫未能查看連位記錄。</p>');
   if (!date) {
     const got=await db.batch(showDates.map(d=>pairStatement(db,d)));
     const rows=got.map(r=>parsePairRow(r.results?.[0]));
     const cards=showDates.map((d,i)=>{
-      const r=rows[i], price=r?(r.listingCount===0?'No adjacent pairs shown':pairAmounts(r.cheapestVisible)):'Not checked yet';
-      return '<section class="pcard" data-show-date="'+esc(d)+'"><h2><a href="/pairs/'+d+'">'+esc(showDateFmt.format(new Date(d)))+'</a></h2><p>'+esc(initial.albums[d])+'</p><p class="pprice">'+price+'</p>'+(r?'<p class="dim">'+esc(stamp(r))+' · '+r.listingCount+' listings</p>':'')+'<a href="/pairs/'+d+'">Snapshot history</a></section>';
+      const r=rows[i], price=r?(r.listingCount===0?'未見連位門票':pairAmounts(r.cheapestVisible)):'尚未查閱';
+      return '<section class="pcard" data-show-date="'+esc(d)+'"><h2><a href="/pairs/'+d+'">'+esc(showDateFmt.format(new Date(d)))+'</a></h2><p>'+esc(initial.albums[d])+'</p><p class="pprice">'+price+'</p>'+(r?'<p class="dim">'+esc(stamp(r))+' · '+r.listingCount+' 筆放售</p>':'')+'<a href="/pairs/'+d+'">快照紀錄</a></section>';
     }).join('');
-    return pairPage("Adjacent Pairs · Eason",'<h1>Adjacent pairs</h1><p>2 tickets · Seated together · '+rows.filter(Boolean).length+' of 26 shows checked</p><p class="dim">Pair snapshots are scheduled every 30 minutes per show. Totals are twice the displayed per-ticket price, before checkout fees.</p><div class="pgrid">'+cards+'</div>');
+    return pairPage("陳奕迅錄音會｜連位門票",'<h1>連位門票</h1><p>2 張相連座位 · '+rows.filter(Boolean).length+' / 26 場已查</p><p class="dim">每場連位門票每 30 分鐘查閱一次。票價為港幣每張，未計結帳費用。</p><div class="pgrid">'+cards+'</div>');
   }
-  if(!Object.hasOwn(initial.albums,date) || extra || (kind&&!['snapshot','before'].includes(kind)) || Boolean(kind)!==Boolean(encoded))return json({error:'Invalid pair archive link'},404);
+  if(!Object.hasOwn(initial.albums,date) || extra || (kind&&!['snapshot','before'].includes(kind)) || Boolean(kind)!==Boolean(encoded))return json({error:'無效的連位記錄連結'},404);
   let time=null;
-  if(encoded){try{time=new Date(decodeURIComponent(encoded)).toISOString();}catch{return json({error:'Invalid snapshot time'},404);}}
-  const head='<p><a href="/pairs">All adjacent pairs</a></p><h1>'+esc(showDateFmt.format(new Date(date)))+'</h1><p>'+esc(initial.albums[date])+' · 2 tickets · Seated together</p>';
+  if(encoded){try{time=new Date(decodeURIComponent(encoded)).toISOString();}catch{return json({error:'無效的快照時間'},404);}}
+  const head='<p><a href="/pairs">全部連位門票</a></p><h1>'+esc(showDateFmt.format(new Date(date)))+'</h1><p>'+esc(initial.albums[date])+' · 2 張相連座位</p>';
   const read=async(sql,...args)=>(await db.prepare(sql).bind(...args).all()).results??[];
   if(kind==='snapshot'){
     const rows=await read('SELECT data FROM pair_observations WHERE show_date=? AND scheduled_for<=? ORDER BY scheduled_for DESC LIMIT 2',date,time);
     const current=parsePairRow(rows[0]), previous=parsePairRow(rows[1]);
-    if(!current||current.scheduledFor!==time)return json({error:'Snapshot not found'},404);
+    if(!current||current.scheduledFor!==time)return json({error:'找不到快照'},404);
     const diff=compareListings(previous,current);
-    const table=current.listings.length?'<div class="table-wrap"><table><thead><tr><th>Section / row</th><th>Seats</th><th>Per ticket</th><th>Pair total</th><th>Seller</th><th>Delivery</th><th>Notes</th></tr></thead><tbody>'+current.listings.map(c=>'<tr><td>'+esc(c.section||'—')+'</td><td>'+esc(c.seat||'—')+'</td><td>'+hkPrice(c.price)+'</td><td>'+hkPrice(c.price*2)+'</td><td>'+esc(c.seller||'—')+'</td><td>'+esc([c.ticketType,c.delivery].filter(Boolean).join(' · ')||'—')+'</td><td>'+esc(c.flags||'—')+'</td></tr>').join('')+'</tbody></table></div>':'<p>No adjacent pair listings were shown at this check.</p>';
-    return pairPage('Adjacent pair snapshot',head+'<p><a href="/pairs/'+date+'">Back to pair snapshot history</a></p><h2>'+esc(stamp(current))+'</h2><p class="dim">'+current.listingCount+' listings · Before checkout fees</p>'+(diff?'<p>'+diff.added.length+' appeared · '+diff.removed.length+' disappeared · '+diff.changed.length+' matched listings changed</p>':'')+table);
+    const table=current.listings.length?'<div class="table-wrap"><table><thead><tr><th>分區／排號</th><th>座位</th><th>票價</th><th>賣家</th><th>交收</th><th>備註</th></tr></thead><tbody>'+current.listings.map(c=>'<tr><td>'+esc(localTicketText(c.section||'—'))+'</td><td>'+esc(localTicketText(c.seat||'—'))+'</td><td>'+hkPrice(c.price)+'</td><td>'+esc(c.seller||'—')+'</td><td>'+esc(localTicketText([c.ticketType,c.delivery].filter(Boolean).join(' · ')||'—'))+'</td><td>'+esc(localTicketText(c.flags||'—'))+'</td></tr>').join('')+'</tbody></table></div>':'<p>這次查閱未見連位門票。</p>';
+    return pairPage('連位門票快照',head+'<p><a href="/pairs/'+date+'">返回連位快照紀錄</a></p><h2>'+esc(stamp(current))+'</h2><p class="dim">'+current.listingCount+' 筆放售 · 港幣每張票價，未計結帳費用</p>'+(diff?'<p>'+diff.added.length+' 筆新增 · '+diff.removed.length+' 筆移除 · '+diff.changed.length+' 筆已配對放售有變動</p>':'')+table);
   }
   const rows=kind==='before'?await read('SELECT data FROM pair_observations WHERE show_date=? AND scheduled_for<? ORDER BY scheduled_for DESC LIMIT 81',date,time):await read('SELECT data FROM pair_observations WHERE show_date=? ORDER BY scheduled_for DESC LIMIT 81',date);
   const records=rows.map(parsePairRow).filter(Boolean);
-  const list=records.slice(0,80).map(r=>'<li><a href="/pairs/'+date+'/snapshot/'+slotPath(r.scheduledFor)+'">'+esc(stamp(r))+'</a> · '+(r.listingCount===0?'No adjacent pairs shown':pairAmounts(r.cheapestVisible))+'</li>').join('');
-  return pairPage('Adjacent pair history',head+'<h2>Snapshot history</h2>'+(list?'<ol class="phistory">'+list+'</ol>':'<p>No pair snapshots recorded yet.</p>')+(records.length>80?'<a href="/pairs/'+date+'/before/'+slotPath(records[79].scheduledFor)+'">Older snapshots</a>':''));
+  const list=records.slice(0,80).map(r=>'<li><a href="/pairs/'+date+'/snapshot/'+slotPath(r.scheduledFor)+'">'+esc(stamp(r))+'</a> · '+(r.listingCount===0?'未見連位門票':pairAmounts(r.cheapestVisible))+'</li>').join('');
+  return pairPage('連位快照紀錄',head+'<h2>快照紀錄</h2>'+(list?'<ol class="phistory">'+list+'</ol>':'<p>尚未有連位快照。</p>')+(records.length>80?'<a href="/pairs/'+date+'/before/'+slotPath(records[79].scheduledFor)+'">較早快照</a>':''));
 }
 
 const app = {
@@ -3848,7 +3867,7 @@ const app = {
         const date = u.searchParams.get("date");
         const days = u.searchParams.get("days");
         if (!Object.hasOwn(initial.albums, date) || !["1", "7", "30", "all"].includes(days)) {
-          return json({ error: "Invalid show or range" }, 400);
+          return json({ error: "場次或時段無效" }, 400);
         }
         const since =
           days === "all"
@@ -3868,25 +3887,25 @@ const app = {
       if (req.method === "GET" && u.pathname === "/api/show-detail") {
         const date = u.searchParams.get("date");
         const slot = u.searchParams.get("slot");
-        if (!Object.hasOwn(initial.albums, date)) return json({ error: "Invalid show" }, 400);
+        if (!Object.hasOwn(initial.albums, date)) return json({ error: "場次無效" }, 400);
         const detail = await fetchShowDetailData(env, date, slot);
-        if (!detail) return json({ error: "Detail snapshot not found" }, 404);
+        if (!detail) return json({ error: "找不到座位快照" }, 404);
         return json(detail);
       }
 
       if (req.method === "POST" && u.pathname === "/api/observations") {
-        if (req.headers.get("origin") && req.headers.get("origin") !== u.origin) return json({ error: "Unexpected origin" }, 403);
-        if (!req.headers.get("content-type")?.startsWith("application/json")) return json({ error: "Expected JSON" }, 415);
+        if (req.headers.get("origin") && req.headers.get("origin") !== u.origin) return json({ error: "來源不符" }, 403);
+        if (!req.headers.get("content-type")?.startsWith("application/json")) return json({ error: "需要 JSON 格式" }, 415);
         const body = await req.text();
-        if (body.length > 100000) return json({ error: "Batch too large" }, 413);
+        if (body.length > 100000) return json({ error: "資料量過大" }, 413);
         let parsed;
         try {
           parsed = JSON.parse(body);
         } catch {
-          return json({ error: "Malformed JSON" }, 400);
+          return json({ error: "JSON 格式無效" }, 400);
         }
         const list = (Array.isArray(parsed) ? parsed : [parsed]).map(clean);
-        if (!list.length || list.length > 200 || list.some((x) => !x)) return json({ error: "Invalid observation batch" }, 400);
+        if (!list.length || list.length > 200 || list.some((x) => !x)) return json({ error: "票價記錄格式無效" }, 400);
         const results = await env.DB.batch(
           list.map((o) =>
             env.DB.prepare("INSERT OR IGNORE INTO observations (observed_at, prices) VALUES (?, ?)").bind(
@@ -3905,9 +3924,9 @@ const app = {
         return await saveDetails(req, env, u);
       }
 
-      return json({ error: "Not found" }, 404);
+      return json({ error: "找不到頁面" }, 404);
     } catch {
-      return json({ error: "Price history temporarily unavailable" }, 503);
+      return json({ error: "暫時未能載入票價記錄" }, 503);
     }
   }
 };
@@ -3926,9 +3945,9 @@ const reject = (status, text) =>
 export default {
   async fetch(req, env) {
     const u = new URL(req.url);
-    if (u.hostname !== hostname) return reject(404, "Use the dashboard’s main URL.");
-    if (req.method !== "GET") return reject(405, "This dashboard is read-only.");
-    if (!env.DB) return reject(503, "Dashboard database unavailable.");
+    if (u.hostname !== hostname) return reject(404, "請使用網站的主要網址。");
+    if (req.method !== "GET") return reject(405, "此網站只供查閱。");
+    if (!env.DB) return reject(503, "暫時未能載入門票記錄。");
     return app.fetch(req, env);
   }
 };

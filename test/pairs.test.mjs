@@ -18,21 +18,21 @@ function pairEnv(){
 }
 const load=(p,env,method='GET')=>worker.fetch(new Request(url+p,{method}),env);
 test('public explorer links to pairs', async()=>{const r=await load('/',{DB:{}});assert.equal(r.status,200);assert.match(await r.text(),/href="\/pairs"/);});
-test('pair index shows all 26 dates and exact per-ticket and pair amounts',async()=>{
- const {env}=pairEnv(), r=await load('/pairs',env);const h=await r.text();assert.equal(r.status,200);assert.match(h,/1 of 26 shows checked/);assert.match(h,/26/);assert.match(h,/HK\$3,600/);assert.match(h,/HK\$7,200/);assert.match(h,/Seated together/);assert.equal([...h.matchAll(/data-show-date="/g)].length,26);
+test('pair index shows all 26 dates and the exact per-ticket amount',async()=>{
+ const {env}=pairEnv(), r=await load('/pairs',env);const h=await r.text();assert.equal(r.status,200);assert.match(h,/1 \/ 26 場已查/);assert.match(h,/26/);assert.match(h,/HK\$3,600/);assert.doesNotMatch(h,/HK\$7,200/);assert.match(h,/2 張相連座位/);assert.equal([...h.matchAll(/data-show-date="/g)].length,26);
 });
 test('pair history links to complete pair captures, strips contact-like fields',async()=>{
  const {env}=pairEnv();const r=await load('/pairs/'+day,env);assert.equal(r.status,200);assert.match(await r.text(),new RegExp(encodeURIComponent(slot)));
- const snap=await load('/pairs/'+day+'/snapshot/'+encodeURIComponent(slot),env);const text=await snap.text();assert.equal(snap.status,200);assert.match(text,/Seat25-26/);assert.match(text,/HK\$7,200/);assert.doesNotMatch(text,/fixture@example/);
+ const snap=await load('/pairs/'+day+'/snapshot/'+encodeURIComponent(slot),env);const text=await snap.text();assert.equal(snap.status,200);assert.match(text,/25-26 號/);assert.match(text,/HK\$3,600/);assert.doesNotMatch(text,/HK\$7,200/);assert.doesNotMatch(text,/fixture@example/);
 });
 test('records with no listings are kept distinct from missed checks and no public POST is allowed',async()=>{
  const {db,env}=pairEnv();const none='2026-12-13';const o={...record,showDate:none,listingCount:0,listings:[]};
  db.prepare('INSERT INTO pair_observations VALUES (?,?,?,?)').run(none,slot,observed,JSON.stringify(o));
  const r=await load('/pairs/'+none+'/snapshot/'+encodeURIComponent(slot),env);
- assert.match(await r.text(),/No adjacent pair listings were shown/);
+ assert.match(await r.text(),/未見連位門票/);
  assert.equal((await load('/pairs',env,'POST')).status,405);
  assert.equal((await load('/pairs/'+day+'/snapshot/nope',env)).status,404);
- const missing=await load('/pairs/2026-12-16',env);assert.match(await missing.text(),/No pair snapshots recorded yet/);
+ const missing=await load('/pairs/2026-12-16',env);assert.match(await missing.text(),/尚未有連位快照/);
 });
 test('pair database refuses pre-cutoff observations',()=>{
  const {db}=pairEnv();db.prepare('INSERT INTO pair_observations VALUES (?,?,?,?)').run(day,old,'2026-12-08T04:59:59.999Z','{}');
@@ -79,18 +79,32 @@ test('All tickets is the default list and shared offers appear once without inve
  const group=allListings.find(x=>x.seat==='Random');
  assert.deepEqual([group.singleCount,group.pairCount,group.mergeKind,group.singleOnly],[2,1,'group',false]);
  const h=await (await load('/',env)).text();
- assert.ok(h.includes('listingQuantity: 0')&&h.includes('All tickets'));
+ assert.ok(h.includes('listingQuantity: 0')&&h.includes('全部門票'));
 });
 test('single-ticket rows use an amber class and plain Notes text, without a badge',async()=>{
  const {env}=pairEnv();
  const html=await (await load('/',env)).text();
- assert.ok(html.includes('single-only-row')&&html.includes("'Single ticket'"));
- assert.ok(html.includes('esc(rowNotes ||'));
+ assert.ok(html.includes('single-only-row')&&html.includes("'單張'"));
+ assert.ok(html.includes('esc(localTicketText(rowNotes ||'));
  assert.ok(!html.includes('single-only-badge')&&!html.includes('Seen in 1-ticket view'));
 });
 test('the explorer price cell is one plain per-ticket amount in every quantity view',async()=>{
  const {env}=pairEnv(), html=await (await load('/',env)).text();
- assert.ok(html.includes('<th class="num-right">Price</th>'));
- assert.ok(html.includes('Per-ticket prices in HKD before checkout fees.'));
+ assert.ok(html.includes('<th class="num-right">票價</th>'));
+ assert.ok(html.includes('港幣每張票價，未計結帳費用。'));
  assert.ok(!html.includes(' for 1')&&!html.includes('priceExact(2 * item.'));
+});
+test('all dashboard HTML routes use the warm beige theme and Hong Kong Traditional Chinese',async()=>{
+ const {env}=pairEnv();
+ const emptyDb=new DatabaseSync(':memory:');
+ for(const file of ['0001_history.sql','0002_detailed.sql'])emptyDb.exec(read('migrations/'+file));
+ env.DB=mock(emptyDb);
+ for(const route of ['/', '/detailed', '/detailed/'+day, '/pairs', '/pairs/'+day, '/pairs/'+day+'/snapshot/'+encodeURIComponent(slot)]) {
+   const r=await load(route,env);const h=await r.text();
+   assert.equal(r.status,200,route);
+   assert.ok(h.includes('<html lang="zh-HK">'),route+' language');
+   assert.ok(h.includes('--bg: #f5efe5') && h.includes('color-scheme: light'),route+' theme');
+   assert.ok(!h.includes('radial-gradient('),route+' no gradients');
+   assert.ok(h.includes('場次一覽')||h.includes('連位紀錄'),route+' navigation');
+ }
 });
