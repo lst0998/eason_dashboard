@@ -38,7 +38,7 @@ test('pair database refuses pre-cutoff observations',()=>{
  const {db}=pairEnv();db.prepare('INSERT INTO pair_observations VALUES (?,?,?,?)').run(day,old,'2026-12-08T04:59:59.999Z','{}');
  assert.equal(db.prepare('SELECT count(*) AS n FROM pair_observations').get().n,1);
 });
-test('single view marks only listings demonstrably absent from a fresh complete pair view',async()=>{
+test('single view marks offers missing from a fresh complete pair view',async()=>{
  const {db,env}=pairEnv(), singles = new DatabaseSync(':memory:');
  for(const name of ['0001_history.sql','0002_detailed.sql'])singles.exec(read('migrations/'+name));
  const candidate={...listing,id:'only-single',seat:'Seat1',section:'Stalls（Row A-S） O'};
@@ -49,7 +49,7 @@ test('single view marks only listings demonstrably absent from a fresh complete 
  env.DB=mock(singles);
  const result=await (await load('/api/show-detail?date='+day,env)).json();
  assert.equal(result.pairs.listingCount, 1);
- assert.deepEqual(result.current.listings.map(x=>!!x.singleOnly),[true,false,false]);
+ assert.deepEqual(result.current.listings.map(x=>!!x.singleOnly),[true,false,true]);
  db.prepare('UPDATE pair_observations SET data=? WHERE show_date=?').run(JSON.stringify({...record,observedAt:'2026-12-08T07:45:00.000Z',listings:[both]}),day);
  const stale=await (await load('/api/show-detail?date='+day,env)).json();
  assert.ok(stale.current.listings.every(x=>!x.singleOnly));
@@ -71,6 +71,7 @@ test('All tickets is the default list and shared offers appear once without inve
  env.DB=mock(singles);
  const {allListings}=await (await load('/api/show-detail?date='+day,env)).json();
  assert.equal(allListings.length,5);
+ assert.equal(allListings.find(x=>x.seat==='Seat3').singleOnly,true);
  const both=allListings.find(x=>x.id==='shared');
  assert.deepEqual([both.singleCount,both.pairCount,both.singlePrice,both.pairPrice,both.mergeKind],[1,1,3600,3900,'id']);
  const details=allListings.find(x=>x.seat==='Seat14-15');

@@ -2474,7 +2474,7 @@ const CLIENT_SCRIPT = String.raw`
         }
         rowsHtml +=
           '<tr' + (only ? ' class="single-only-row"' : '') + '>' +
-          '<td>' + (sTag ? '<span class="sec-pill sec-' + sTag + '">' + sTag + '</span> ' : '') + '<b>' + esc(item.section || '—') + '</b>' + (only ? ' <span class="badge single-only-badge">1 ticket only</span>' : status) + '</td>' +
+          '<td>' + (sTag ? '<span class="sec-pill sec-' + sTag + '">' + sTag + '</span> ' : '') + '<b>' + esc(item.section || '—') + '</b>' + (only ? ' <span class="badge single-only-badge" title="This offer was not shown in the comparable two-ticket check.">1 ticket only</span>' : status) + '</td>' +
           '<td>' + esc(item.seat || '—') + '</td>' +
           '<td class="num-right">' + quote +
           (!isAll && item.price === minVisible ? ' <span class="badge badge-good">Floor</span>' : '') +
@@ -3749,40 +3749,22 @@ async function currentPair(env, date) {
     return parsePairRow((await pairStatement(env.PAIRS_DB, date).all()).results?.[0]);
   } catch { return null; }
 }
+function ticketFingerprint(card) {
+  const norm = s => String(s ?? '').normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase();
+  return JSON.stringify([card.price, card.section, card.seat, card.ticketType, card.delivery, card.seller].map(norm));
+}
 function annotateSingleOnly(single, pair) {
   if (!single?.complete || !pair?.complete || Math.abs(Date.parse(single.observedAt) - Date.parse(pair.observedAt)) > 10 * 60000) return single;
-  const idsAvailable = pair.listings.every(c => c.id);
   const pairIds = new Set(pair.listings.map(c => c.id).filter(Boolean));
-  const classify = c => {
-    if (pair.listings.length === 0) return true;
-    if (c.id && idsAvailable && single.listings.filter(x => x.id === c.id).length === 1) return !pairIds.has(c.id);
-    // A missing price or a changed ordering isn't enough to identify a listing.
-    // Without IDs, only mark concrete seats if all pair cards can be ruled out;
-    // a vague pair card remains a possible match.
-    const row = str => {
-      const m = str.match(/^(Stalls|Circle|Gallery)(?:[（(]Row [^）)]*[）)])?\s+([A-Z]{1,3})$/i);
-      return m ? m.slice(1).join(':').toLowerCase() : '';
-    };
-    const sr = row(c.section), n = c.seat.match(/^Seat\s*(\d+)$/i);
-    if (!sr || !n) return false;
-    return pair.listings.every(p => {
-      const pr = row(p.section);
-      if (!pr) return false;
-      if (pr !== sr) return true;
-      const r = p.seat.match(/^Seat\s*(\d+)\s*[-–]\s*(\d+)$/i);
-      return Boolean(r) && (+n[1] < Math.min(+r[1],+r[2]) || +n[1] > Math.max(+r[1],+r[2]));
-    });
-  };
-  return {...single, listings: single.listings.map(c => ({...c, singleOnly: classify(c)}))};
+  const pairDetails = new Set(pair.listings.map(ticketFingerprint));
+  return {...single, listings: single.listings.map(c => ({
+    ...c, singleOnly: !(c.id && pairIds.has(c.id)) && !pairDetails.has(ticketFingerprint(c))
+  }))};
 }
 
 function combinedTicketOffers(single, pair) {
   const one = single?.listings ?? [], two = pair?.listings ?? [];
   const usedOne = new Set(), usedTwo = new Set(), out = [];
-  const norm = s => String(s ?? '').normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase();
-  const fingerprint = card => JSON.stringify([
-    card.price, card.section, card.seat, card.ticketType, card.delivery, card.seller
-  ].map(norm));
   const record = (a,b,mergeKind) => {
     const x = a[0] ?? b[0];
     return {
@@ -3807,7 +3789,7 @@ function combinedTicketOffers(single, pair) {
   const byDetails=new Map();
   [one,two].forEach((cards,side)=>cards.forEach((card,idx)=>{
     if((side===0?usedOne:usedTwo).has(idx))return;
-    const key=fingerprint(card);
+    const key=ticketFingerprint(card);
     const group=byDetails.get(key)??[[],[]];
     group[side].push(card);
     byDetails.set(key,group);
