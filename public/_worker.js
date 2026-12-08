@@ -782,11 +782,12 @@ button.pulse-card:active {
   display: flex;
   flex-direction: column;
   position: sticky;
-  top: 4.1rem;
-  max-height: calc(100dvh - 5rem);
+  top: var(--rail-sticky-top, 4.1rem);
+  height: var(--rail-viewport-height, calc(100dvh - 5rem));
   overflow: hidden;
 }
 .rail-head {
+  flex: none;
   padding: 0.85rem;
   border-bottom: 1px solid var(--border);
   display: flex;
@@ -880,6 +881,8 @@ button.pulse-card:active {
 }
 
 .rail-list {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 0.4rem;
@@ -1604,6 +1607,7 @@ kbd {
     bottom: 0;
     top: auto;
     z-index: 70;
+    height: auto;
     max-height: 82dvh;
     border-radius: 18px 18px 0 0;
     border-bottom: 0;
@@ -2800,6 +2804,35 @@ const CLIENT_SCRIPT = String.raw`
     E('sheetBackdrop').classList.remove('open');
   }
 
+  function bindRailViewport() {
+    var rail = E('showRail');
+    var workspace = rail.parentElement;
+    var header = document.querySelector('.topbar');
+    var summary = document.querySelector('.pulse-grid');
+    var desktop = window.matchMedia('(min-width: 921px)');
+    var frame = 0;
+    function update() {
+      frame = 0;
+      if (!desktop.matches) return;
+      var stickyTop = Math.ceil(header.getBoundingClientRect().height) + 10;
+      // Before the rail sticks, the summary above it also uses viewport space.
+      var visibleTop = Math.max(stickyTop, Math.ceil(workspace.getBoundingClientRect().top));
+      rail.style.setProperty('--rail-sticky-top', stickyTop + 'px');
+      rail.style.setProperty('--rail-viewport-height', Math.max(0, window.innerHeight - visibleTop - 12) + 'px');
+    }
+    function schedule() {
+      if (!frame) frame = window.requestAnimationFrame(update);
+    }
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule);
+    if (typeof ResizeObserver === 'function') {
+      var observer = new ResizeObserver(schedule);
+      observer.observe(header);
+      observer.observe(summary);
+    }
+    update();
+  }
+
   function setMode(mode) {
     state.mode = mode;
     E('explorerView').style.display = mode === 'explorer' ? '' : 'none';
@@ -2916,7 +2949,6 @@ const CLIENT_SCRIPT = String.raw`
       setMode('matrix');
     }
   };
-  E('refreshBtn').onclick = function () { boot(true); };
 
   // Rail Search, Month Chips, Sort
   E('railSearch').oninput = function () {
@@ -3040,6 +3072,7 @@ const CLIENT_SCRIPT = String.raw`
   });
 
   bindChartScrubber();
+  bindRailViewport();
   window.addEventListener('resize', function () {
     if (state.mode === 'explorer') drawChart(null);
   });
@@ -3061,8 +3094,7 @@ function renderMainDashboardPage() {
     "<style>" + SHARED_CSS + "</style></head><body>" +
     renderTopBar(
       "explorer",
-      '<span id="syncLabel" class="sync-label">正在載入…</span>' +
-      '<button type="button" id="refreshBtn" class="btn btn-subtle" title="更新記錄">更新</button>'
+      '<span id="syncLabel" class="sync-label">正在載入…</span>'
     ) +
     '<main class="shell">' +
     // Residency Market Pulse Ribbon
