@@ -391,6 +391,7 @@ async function fetchShowDetailData(env, date, slot) {
   const current = records[0] ?? null;
   const previous = records[1] ?? null;
   const latestDiff = current ? compareListings(previous, current) : null;
+  const pairs = await currentPair(env, date);
 
   const history = records.slice(0, 24).map((rec, idx) => {
     const prev = records[idx + 1] ?? null;
@@ -407,7 +408,8 @@ async function fetchShowDetailData(env, date, slot) {
   return {
     showDate: date,
     album: initial.albums[date],
-    current,
+    current: annotateSingleOnly(current, pairs),
+    pairs,
     previous: summarizeDetail(previous),
     diff: latestDiff,
     history
@@ -415,6 +417,9 @@ async function fetchShowDetailData(env, date, slot) {
 }
 
 const SHARED_CSS = String.raw`
+.single-only-row > td { background: rgba(234, 179, 84, 0.17); }
+.single-only-row > td:first-child { box-shadow: inset 3px 0 #eab354; }
+.single-only-badge { color: #f7cc7f; background: rgba(234, 179, 84, 0.21); }
 :root {
   color-scheme: dark;
   --bg: #090b10;
@@ -1738,6 +1743,7 @@ function renderTopBar(activeMode, extraRightHtml = "") {
     '<nav class="mode-nav" aria-label="Dashboard views">' +
     '<a href="/" id="navExplorer" class="nav-link' + (isExplorer ? " active" : "") + '">Show Explorer</a>' +
     '<a href="/detailed" id="navMatrix" class="nav-link' + (isMatrix ? " active" : "") + '">All 26 Shows</a>' +
+    '<a href="/pairs" class="nav-link">Pair Archive</a>' +
     "</nav>" +
     '<div class="topbar-actions">' +
     extraRightHtml +
@@ -1768,6 +1774,7 @@ const CLIENT_SCRIPT = String.raw`
     railSearch: '',
     railMonth: 'all',
     railSort: 'date',
+    listingQuantity: 1,
     listingSection: 'all',
     listingSearch: '',
     listingSort: 'price-asc',
@@ -2354,11 +2361,12 @@ const CLIENT_SCRIPT = String.raw`
   function renderTabs() {
     var d = state.selectedDate;
     var detailData = state.detailCache[d];
-    var cur = detailData ? detailData.current : null;
+    var isPair = state.listingQuantity === 2 && state.activeTab === 'listings';
+    var cur = detailData ? (isPair ? detailData.pairs : detailData.current) : null;
     var listings = cur && cur.listings ? cur.listings : [];
     var snaps = detailData && detailData.history ? detailData.history : [];
 
-    E('countListings').textContent = listings.length || (state.details[d] && state.details[d].listingCount ? state.details[d].listingCount : '0');
+    E('countListings').textContent = listings.length || '0';
     E('countSnapshots').textContent = snaps.length || '0';
     E('countReadings').textContent = state.points.length || '0';
 
@@ -2374,13 +2382,28 @@ const CLIENT_SCRIPT = String.raw`
         body.innerHTML = '<div class="empty-state">Loading latest seat listings…</div>';
         return;
       }
+      var quantityBar = '<div class="toolbar"><div class="chip-group" aria-label="Ticket quantity">' +
+        '<button type="button" class="chip' + (isPair ? '' : ' active') + '" data-qty="1" aria-pressed="' + (!isPair) + '">1 ticket</button>' +
+        '<button type="button" class="chip' + (isPair ? ' active' : '') + '" data-qty="2" aria-pressed="' + isPair + '">2 tickets together</button></div>' +
+        '<a class="btn btn-subtle" href="/pairs/' + d + '">Pair history</a></div>';
+      function bindQuantity() {
+        body.querySelectorAll('[data-qty]').forEach(function (button) {
+          button.onclick = function() {
+            state.listingQuantity = +this.getAttribute('data-qty');
+            state.listingSection = 'all';
+            state.listingSearch = '';
+            renderTabs();
+          };
+        });
+      }
       if (!cur) {
-        body.innerHTML = '<div class="empty-state">No detailed 1-ticket seat snapshot has been recorded for this show yet.</div>';
+        body.innerHTML = quantityBar + '<div class="empty-state">No verified ' + (isPair ? 'adjacent-pair' : 'single-ticket') + ' snapshot has been recorded for this show yet.</div>';
+        bindQuantity();
         return;
       }
 
       var diffHtml = '';
-      if (detailData.previous) {
+      if (!isPair && detailData.previous) {
         var df = detailData.diff;
         var priceStep = cur.cheapestVisible - detailData.previous.cheapestVisible;
         var summaryPills =
@@ -2403,7 +2426,8 @@ const CLIENT_SCRIPT = String.raw`
       }
 
       if (!listings.length) {
-        body.innerHTML = diffHtml + '<div class="empty-state">Only section price summaries were saved for this check.</div>';
+        body.innerHTML = quantityBar + diffHtml + '<div class="empty-state">' + (isPair ? 'No adjacent pairs were shown at this check.' : 'Only section price summaries were saved for this check.') + '</div>';
+        bindQuantity();
         bindDiffToggle();
         return;
       }
@@ -2428,12 +2452,14 @@ const CLIENT_SCRIPT = String.raw`
       for (var r = 0; r < filtered.length; r++) {
         var item = filtered[r];
         var sTag = detectSectionTag(item.section);
+        var only = !isPair && item.singleOnly === true;
         rowsHtml +=
-          '<tr>' +
-          '<td>' + (sTag ? '<span class="sec-pill sec-' + sTag + '">' + sTag + '</span> ' : '') + '<b>' + esc(item.section || '—') + '</b></td>' +
+          '<tr' + (only ? ' class="single-only-row"' : '') + '>' +
+          '<td>' + (sTag ? '<span class="sec-pill sec-' + sTag + '">' + sTag + '</span> ' : '') + '<b>' + esc(item.section || '—') + '</b>' + (only ? ' <span class="badge single-only-badge">1 ticket only</span>' : '') + '</td>' +
           '<td>' + esc(item.seat || '—') + '</td>' +
           '<td class="num-right"><b style="font-size:0.94rem">' + priceExact(item.price) + '</b>' +
-          (item.price === minVisible ? ' <span class="badge badge-good">Floor</span>' : '') + '</td>' +
+          (item.price === minVisible ? ' <span class="badge badge-good">Floor</span>' : '') +
+          (isPair ? '<br><b>' + priceExact(2 * item.price) + '</b> pair' : '') + '</td>' +
           '<td>' + esc(item.ticketType || '—') + (item.delivery ? ' · <span style="color:var(--text-secondary)">' + esc(item.delivery) + '</span>' : '') + '</td>' +
           '<td>' + esc(item.seller || '—') + '</td>' +
           '<td style="color:var(--text-secondary)">' + esc(item.flags || '—') + '</td>' +
@@ -2446,7 +2472,8 @@ const CLIENT_SCRIPT = String.raw`
       }).join('');
 
       body.innerHTML =
-        diffHtml +
+        quantityBar + diffHtml +
+        (isPair ? '<p class="dim">Pair snapshot: ' + esc(fmtTime(cur.observedAt)) + ' HKT. Pair totals exclude checkout fees.</p>' : '') +
         '<div class="toolbar">' +
         '<div class="toolbar-left"><div class="chip-group">' + secChips + '</div></div>' +
         '<div class="toolbar-right">' +
@@ -2457,12 +2484,13 @@ const CLIENT_SCRIPT = String.raw`
         '<option value="section"' + (state.listingSort === 'section' ? ' selected' : '') + '>By Section</option>' +
         '</select></div></div>' +
         (filtered.length
-          ? '<div class="table-wrap"><table><thead><tr><th>Section / Row</th><th>Seat</th><th class="num-right">1-Ticket Price</th><th>Type &amp; Delivery</th><th>Seller</th><th>Notes</th></tr></thead><tbody>' + rowsHtml + '</tbody></table></div>'
+          ? '<div class="table-wrap"><table><thead><tr><th>Section / Row</th><th>Seat</th><th class="num-right">' + (isPair ? 'Per Ticket / Pair' : '1-Ticket Price') + '</th><th>Type &amp; Delivery</th><th>Seller</th><th>Notes</th></tr></thead><tbody>' + rowsHtml + '</tbody></table></div>'
           : '<div class="empty-state">No listings match that section or search filter.</div>') +
         '<p style="margin:0.65rem 0 0;font-size:0.77rem;color:var(--text-muted)">' +
         listings.length + ' listing cards captured' + (cur.listingCount ? ' of ' + cur.listingCount + ' reported' : '') +
         ' · ' + (cur.complete ? 'Complete view capture' : 'Partial listing capture') + ' · Prices in HKD before checkout fees.</p>';
 
+      bindQuantity();
       bindDiffToggle();
       var lChips = body.querySelectorAll('[data-lsec]');
       for (var lc = 0; lc < lChips.length; lc++) {
@@ -3095,7 +3123,7 @@ function renderMainDashboardPage() {
     '<section class="panel" aria-label="Show listings and history">' +
     '<div class="tabs-bar">' +
     '<div class="tab-list" role="tablist">' +
-    '<button type="button" class="tab-btn active" data-tab="listings">Live 1-Ticket Listings <span class="tab-count" id="countListings">0</span></button>' +
+    '<button type="button" class="tab-btn active" data-tab="listings">Ticket Listings <span class="tab-count" id="countListings">0</span></button>' +
     '<button type="button" class="tab-btn" data-tab="snapshots">15m Snapshot Diffs <span class="tab-count" id="countSnapshots">0</span></button>' +
     '<button type="button" class="tab-btn" data-tab="readings">Price Log <span class="tab-count" id="countReadings">0</span></button>' +
     "</div></div>" +
@@ -3670,11 +3698,104 @@ async function saveDetails(req, env, u) {
   });
 }
 
+function cleanPair(raw) {
+  if (raw?.quantity !== 2 || raw.adjacent !== true || !Array.isArray(raw.listings)) return null;
+  const empty = raw.listingCount === 0 && raw.listings.length === 0;
+  if (!empty && !safePrice(raw.cheapestVisible) && !raw.listings.some(c => safePrice(c?.price))) return null;
+  const o = cleanDetail({
+    ...raw, quantity: 1,
+    cheapestVisible: empty ? 1 : Math.min(...raw.listings.map(c => c?.price).filter(safePrice))
+  });
+  if (!o || o.observedAt < RETENTION_SINCE || (!empty && !o.listings?.length)) return null;
+  return {
+    ...o, quantity: 2, adjacent: true,
+    ...(empty ? {listingCount: 0, cheapestVisible: null, sectionMin: {}, listings: [], complete: raw.complete === true} : {})
+  };
+}
+
+const parsePairRow = row => {
+  try { return row ? cleanPair(JSON.parse(row.data)) : null; } catch { return null; }
+};
+
+function pairStatement(db, date) {
+  return db.prepare("SELECT data FROM pair_observations WHERE show_date = ? ORDER BY scheduled_for DESC LIMIT 1").bind(date);
+}
+async function currentPair(env, date) {
+  if (!env.PAIRS_DB) return null;
+  try {
+    return parsePairRow((await pairStatement(env.PAIRS_DB, date).all()).results?.[0]);
+  } catch { return null; }
+}
+function annotateSingleOnly(single, pair) {
+  if (!single?.complete || !pair?.complete || Math.abs(Date.parse(single.observedAt) - Date.parse(pair.observedAt)) > 10 * 60000) return single;
+  const idsAvailable = pair.listings.every(c => c.id);
+  const pairIds = new Set(pair.listings.map(c => c.id).filter(Boolean));
+  const classify = c => {
+    if (pair.listings.length === 0) return true;
+    if (c.id && idsAvailable && single.listings.filter(x => x.id === c.id).length === 1) return !pairIds.has(c.id);
+    // A missing price or a changed ordering isn't enough to identify a listing.
+    // Without IDs, only mark concrete seats if all pair cards can be ruled out;
+    // a vague pair card remains a possible match.
+    const row = str => {
+      const m = str.match(/^(Stalls|Circle|Gallery)(?:[（(]Row [^）)]*[）)])?\s+([A-Z]{1,3})$/i);
+      return m ? m.slice(1).join(':').toLowerCase() : '';
+    };
+    const sr = row(c.section), n = c.seat.match(/^Seat\s*(\d+)$/i);
+    if (!sr || !n) return false;
+    return pair.listings.every(p => {
+      const pr = row(p.section);
+      if (!pr) return false;
+      if (pr !== sr) return true;
+      const r = p.seat.match(/^Seat\s*(\d+)\s*[-–]\s*(\d+)$/i);
+      return Boolean(r) && (+n[1] < Math.min(+r[1],+r[2]) || +n[1] > Math.max(+r[1],+r[2]));
+    });
+  };
+  return {...single, listings: single.listings.map(c => ({...c, singleOnly: classify(c)}))};
+}
+
+function pairPage(title, body) {
+  const css = 'main{max-width:1100px;margin:auto;padding:clamp(16px,4vw,42px)}nav{display:flex;flex-wrap:wrap;gap:18px;margin-bottom:24px}nav a,main a{color:var(--accent)}.pgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,225px),1fr));gap:12px;margin-top:20px}.pcard{padding:14px;border:1px solid var(--border);border-radius:12px;background:var(--surface)}.pcard h2{font-size:1rem;margin:0 0 5px}.dim{color:var(--text-secondary)}.table-wrap{overflow-x:auto}.pprice{font-size:1.15rem;font-weight:650}.phistory li{margin:9px 0}.pfilters{margin:12px 0}.pprice strong{color:var(--accent)}';
+  return html('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(title)+'</title><style>'+SHARED_CSS+css+'</style></head><body><main><nav aria-label="Dashboard views"><a href="/">Show Explorer</a><a href="/detailed">All 26 Shows</a><a href="/pairs">Adjacent Pair Archive</a></nav>'+body+'</main></body></html>');
+}
+const pairAmounts = n => Number.isFinite(n) ? '<strong>'+hkPrice(2*n)+'</strong> per pair · '+hkPrice(n)+' per ticket' : '—';
+async function pairRoute(env, pathname) {
+  const [, , date, kind, encoded, extra] = pathname.replace(/\/$/,'').split('/');
+  const db=env.PAIRS_DB;
+  if (!db) return pairPage("Adjacent pairs",'<h1>Adjacent pairs</h1><p>Pair recording is not available yet.</p>');
+  if (!date) {
+    const got=await db.batch(showDates.map(d=>pairStatement(db,d)));
+    const rows=got.map(r=>parsePairRow(r.results?.[0]));
+    const cards=showDates.map((d,i)=>{
+      const r=rows[i], price=r?(r.listingCount===0?'No adjacent pairs shown':pairAmounts(r.cheapestVisible)):'Not checked yet';
+      return '<section class="pcard" data-show-date="'+esc(d)+'"><h2><a href="/pairs/'+d+'">'+esc(showDateFmt.format(new Date(d)))+'</a></h2><p>'+esc(initial.albums[d])+'</p><p class="pprice">'+price+'</p>'+(r?'<p class="dim">'+esc(stamp(r))+' · '+r.listingCount+' listings</p>':'')+'<a href="/pairs/'+d+'">Snapshot history</a></section>';
+    }).join('');
+    return pairPage("Adjacent Pairs · Eason",'<h1>Adjacent pairs</h1><p>2 tickets · Seated together · '+rows.filter(Boolean).length+' of 26 shows checked</p><p class="dim">Pair snapshots are scheduled every 30 minutes per show. Totals are twice the displayed per-ticket price, before checkout fees.</p><div class="pgrid">'+cards+'</div>');
+  }
+  if(!Object.hasOwn(initial.albums,date) || extra || (kind&&!['snapshot','before'].includes(kind)) || Boolean(kind)!==Boolean(encoded))return json({error:'Invalid pair archive link'},404);
+  let time=null;
+  if(encoded){try{time=new Date(decodeURIComponent(encoded)).toISOString();}catch{return json({error:'Invalid snapshot time'},404);}}
+  const head='<p><a href="/pairs">All adjacent pairs</a></p><h1>'+esc(showDateFmt.format(new Date(date)))+'</h1><p>'+esc(initial.albums[date])+' · 2 tickets · Seated together</p>';
+  const read=async(sql,...args)=>(await db.prepare(sql).bind(...args).all()).results??[];
+  if(kind==='snapshot'){
+    const rows=await read('SELECT data FROM pair_observations WHERE show_date=? AND scheduled_for<=? ORDER BY scheduled_for DESC LIMIT 2',date,time);
+    const current=parsePairRow(rows[0]), previous=parsePairRow(rows[1]);
+    if(!current||current.scheduledFor!==time)return json({error:'Snapshot not found'},404);
+    const diff=compareListings(previous,current);
+    const table=current.listings.length?'<div class="table-wrap"><table><thead><tr><th>Section / row</th><th>Seats</th><th>Per ticket</th><th>Pair total</th><th>Seller</th><th>Delivery</th><th>Notes</th></tr></thead><tbody>'+current.listings.map(c=>'<tr><td>'+esc(c.section||'—')+'</td><td>'+esc(c.seat||'—')+'</td><td>'+hkPrice(c.price)+'</td><td>'+hkPrice(c.price*2)+'</td><td>'+esc(c.seller||'—')+'</td><td>'+esc([c.ticketType,c.delivery].filter(Boolean).join(' · ')||'—')+'</td><td>'+esc(c.flags||'—')+'</td></tr>').join('')+'</tbody></table></div>':'<p>No adjacent pair listings were shown at this check.</p>';
+    return pairPage('Adjacent pair snapshot',head+'<p><a href="/pairs/'+date+'">Back to pair snapshot history</a></p><h2>'+esc(stamp(current))+'</h2><p class="dim">'+current.listingCount+' listings · Before checkout fees</p>'+(diff?'<p>'+diff.added.length+' appeared · '+diff.removed.length+' disappeared · '+diff.changed.length+' matched listings changed</p>':'')+table);
+  }
+  const rows=kind==='before'?await read('SELECT data FROM pair_observations WHERE show_date=? AND scheduled_for<? ORDER BY scheduled_for DESC LIMIT 81',date,time):await read('SELECT data FROM pair_observations WHERE show_date=? ORDER BY scheduled_for DESC LIMIT 81',date);
+  const records=rows.map(parsePairRow).filter(Boolean);
+  const list=records.slice(0,80).map(r=>'<li><a href="/pairs/'+date+'/snapshot/'+slotPath(r.scheduledFor)+'">'+esc(stamp(r))+'</a> · '+(r.listingCount===0?'No adjacent pairs shown':pairAmounts(r.cheapestVisible))+'</li>').join('');
+  return pairPage('Adjacent pair history',head+'<h2>Snapshot history</h2>'+(list?'<ol class="phistory">'+list+'</ol>':'<p>No pair snapshots recorded yet.</p>')+(records.length>80?'<a href="/pairs/'+date+'/before/'+slotPath(records[79].scheduledFor)+'">Older snapshots</a>':''));
+}
+
 const app = {
   async fetch(req, env) {
     const u = new URL(req.url);
     try {
       if (req.method === "GET" && u.pathname === "/") return html(renderMainDashboardPage());
+      if (req.method === "GET" && (u.pathname === "/pairs" || u.pathname.startsWith("/pairs/"))) return await pairRoute(env, u.pathname);
       if (req.method === "GET" && u.pathname === "/detailed") return await detailPage(env);
       if (req.method === "GET" && u.pathname.startsWith("/detailed/")) return await detailHistory(env, u.pathname);
 
