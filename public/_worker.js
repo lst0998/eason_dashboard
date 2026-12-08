@@ -2451,7 +2451,6 @@ const CLIENT_SCRIPT = String.raw`
         return a.price - b.price;
       });
 
-      var minVisible = cur.cheapestVisible;
       var rowsHtml = '';
       for (var r = 0; r < filtered.length; r++) {
         var item = filtered[r];
@@ -2466,19 +2465,12 @@ const CLIENT_SCRIPT = String.raw`
             item.mergeKind === 'details' ? 'Matched using the same publicly displayed listing details.' : '';
           status = ' <span class="badge badge-neutral"' + (context ? ' title="' + esc(context) + '"' : '') + '>' + label + '</span>';
         }
-        var quote = '<b style="font-size:0.94rem">' + priceExact(item.price) + '</b>';
-        if (isAll) {
-          quote = any1 ? '<b>' + priceExact(item.singlePrice) + '</b> for 1' : '';
-          if (any2) quote += (quote ? '<br>' : '') + '<b>' + priceExact(2 * item.pairPrice) + '</b> pair <small>· ' + priceExact(item.pairPrice) + '/ticket</small>';
-        }
         var rowNotes = [only ? 'Single ticket' : '', item.flags].filter(Boolean).join(' · ');
         rowsHtml +=
           '<tr' + (only ? ' class="single-only-row"' : '') + '>' +
           '<td>' + (sTag ? '<span class="sec-pill sec-' + sTag + '">' + sTag + '</span> ' : '') + '<b>' + esc(item.section || '—') + '</b>' + status + '</td>' +
           '<td>' + esc(item.seat || '—') + '</td>' +
-          '<td class="num-right">' + quote +
-          (!isAll && item.price === minVisible ? ' <span class="badge badge-good">Floor</span>' : '') +
-          (isPair ? '<br><b>' + priceExact(2 * item.price) + '</b> pair' : '') + '</td>' +
+          '<td class="num-right"><b style="font-size:0.94rem">' + priceExact(item.price) + '</b></td>' +
           '<td>' + esc(item.ticketType || '—') + (item.delivery ? ' · <span style="color:var(--text-secondary)">' + esc(item.delivery) + '</span>' : '') + '</td>' +
           '<td>' + esc(item.seller || '—') + '</td>' +
           '<td style="color:var(--text-secondary)">' + esc(rowNotes || '—') + '</td>' +
@@ -2492,7 +2484,7 @@ const CLIENT_SCRIPT = String.raw`
 
       body.innerHTML =
         quantityBar + diffHtml +
-        (isPair ? '<p class="dim">Pair snapshot: ' + esc(fmtTime(cur.observedAt)) + ' HKT. Pair totals exclude checkout fees.</p>' :
+        (isPair ? '<p class="dim">Pair snapshot: ' + esc(fmtTime(cur.observedAt)) + ' HKT</p>' :
           isAll ? '<p class="dim">1-ticket check: ' + (detailData.current ? esc(fmtTime(detailData.current.observedAt)) + ' HKT' : 'not yet recorded') +
             ' · Pair check: ' + (detailData.pairs ? esc(fmtTime(detailData.pairs.observedAt)) + ' HKT' : 'not yet recorded') + '</p>' : '') +
         '<div class="toolbar">' +
@@ -2505,13 +2497,13 @@ const CLIENT_SCRIPT = String.raw`
         '<option value="section"' + (state.listingSort === 'section' ? ' selected' : '') + '>By Section</option>' +
         '</select></div></div>' +
         (filtered.length
-          ? '<div class="table-wrap"><table><thead><tr><th>Section / Row</th><th>Seat</th><th class="num-right">' + (isPair ? 'Per Ticket / Pair' : isAll ? 'Ticket / Pair Price' : '1-Ticket Price') + '</th><th>Type &amp; Delivery</th><th>Seller</th><th>Notes</th></tr></thead><tbody>' + rowsHtml + '</tbody></table></div>'
+          ? '<div class="table-wrap"><table><thead><tr><th>Section / Row</th><th>Seat</th><th class="num-right">Price</th><th>Type &amp; Delivery</th><th>Seller</th><th>Notes</th></tr></thead><tbody>' + rowsHtml + '</tbody></table></div>'
           : '<div class="empty-state">No listings match that section or search filter.</div>') +
         '<p style="margin:0.65rem 0 0;font-size:0.77rem;color:var(--text-muted)">' +
         (isAll
           ? listings.length + ' combined rows · Identical offers from both views are grouped'
           : listings.length + ' listing cards captured' + (cur.listingCount ? ' of ' + cur.listingCount + ' reported' : '') + ' · ' + (cur.complete ? 'Complete view capture' : 'Partial listing capture')) +
-        ' · Prices in HKD before checkout fees.</p>';
+        ' · Per-ticket prices in HKD before checkout fees.</p>';
 
       bindQuantity();
       bindDiffToggle();

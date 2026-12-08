@@ -88,3 +88,9 @@ test('single-ticket rows use an amber class and plain Notes text, without a badg
  assert.ok(html.includes('esc(rowNotes ||'));
  assert.ok(!html.includes('single-only-badge')&&!html.includes('Seen in 1-ticket view'));
 });
+test('the explorer price cell is one plain per-ticket amount in every quantity view',async()=>{
+ const {env}=pairEnv(), html=await (await load('/',env)).text();
+ assert.ok(html.includes('<th class="num-right">Price</th>'));
+ assert.ok(html.includes('Per-ticket prices in HKD before checkout fees.'));
+ assert.ok(!html.includes(' for 1')&&!html.includes('priceExact(2 * item.'));
+});
