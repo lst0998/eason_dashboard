@@ -54,7 +54,7 @@ test('single view marks offers missing from a fresh complete pair view',async()=
  const stale=await (await load('/api/show-detail?date='+day,env)).json();
  assert.ok(stale.current.listings.every(x=>!x.singleOnly));
  const h=await (await load('/',env)).text();
- assert.ok(h.includes('1 ticket only')&&h.includes('data-qty'));
+ assert.ok(h.includes('single-only-row')&&h.includes('data-qty'));
 });
 test('All tickets is the default list and shared offers appear once without inventing overlap',async()=>{
  const {db,env}=pairEnv(), singles=new DatabaseSync(':memory:');
@@ -80,4 +80,11 @@ test('All tickets is the default list and shared offers appear once without inve
  assert.deepEqual([group.singleCount,group.pairCount,group.mergeKind,group.singleOnly],[2,1,'group',false]);
  const h=await (await load('/',env)).text();
  assert.ok(h.includes('listingQuantity: 0')&&h.includes('All tickets'));
+});
+test('single-ticket rows use an amber class and plain Notes text, without a badge',async()=>{
+ const {env}=pairEnv();
+ const html=await (await load('/',env)).text();
+ assert.ok(html.includes('single-only-row')&&html.includes("'Single ticket'"));
+ assert.ok(html.includes('esc(rowNotes ||'));
+ assert.ok(!html.includes('single-only-badge')&&!html.includes('Seen in 1-ticket view'));
 });

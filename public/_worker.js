@@ -421,7 +421,6 @@ async function fetchShowDetailData(env, date, slot) {
 const SHARED_CSS = String.raw`
 .single-only-row > td { background: rgba(234, 179, 84, 0.17); }
 .single-only-row > td:first-child { box-shadow: inset 3px 0 #eab354; }
-.single-only-badge { color: #f7cc7f; background: rgba(234, 179, 84, 0.21); }
 :root {
   color-scheme: dark;
   --bg: #090b10;
@@ -2460,8 +2459,8 @@ const CLIENT_SCRIPT = String.raw`
         var only = !isPair && item.singleOnly === true;
         var any1 = item.singleCount > 0, any2 = item.pairCount > 0;
         var status = '';
-        if (isAll && !only) {
-          var label = any1 && any2 ? '1 or 2 tickets' : any2 ? '2 together' : 'Seen in 1-ticket view';
+        if (isAll && any2) {
+          var label = any1 ? '1 or 2 tickets' : '2 together';
           if (item.mergeKind === 'group') label = (item.singleCount || 0) + ' in 1-ticket view · ' + (item.pairCount || 0) + ' in 2-ticket view';
           var context = item.mergeKind === 'group' ? 'Grouped by identical public details. The exact overlap is unknown.' :
             item.mergeKind === 'details' ? 'Matched using the same publicly displayed listing details.' : '';
@@ -2472,16 +2471,17 @@ const CLIENT_SCRIPT = String.raw`
           quote = any1 ? '<b>' + priceExact(item.singlePrice) + '</b> for 1' : '';
           if (any2) quote += (quote ? '<br>' : '') + '<b>' + priceExact(2 * item.pairPrice) + '</b> pair <small>· ' + priceExact(item.pairPrice) + '/ticket</small>';
         }
+        var rowNotes = [only ? 'Single ticket' : '', item.flags].filter(Boolean).join(' · ');
         rowsHtml +=
           '<tr' + (only ? ' class="single-only-row"' : '') + '>' +
-          '<td>' + (sTag ? '<span class="sec-pill sec-' + sTag + '">' + sTag + '</span> ' : '') + '<b>' + esc(item.section || '—') + '</b>' + (only ? ' <span class="badge single-only-badge" title="This offer was not shown in the comparable two-ticket check.">1 ticket only</span>' : status) + '</td>' +
+          '<td>' + (sTag ? '<span class="sec-pill sec-' + sTag + '">' + sTag + '</span> ' : '') + '<b>' + esc(item.section || '—') + '</b>' + status + '</td>' +
           '<td>' + esc(item.seat || '—') + '</td>' +
           '<td class="num-right">' + quote +
           (!isAll && item.price === minVisible ? ' <span class="badge badge-good">Floor</span>' : '') +
           (isPair ? '<br><b>' + priceExact(2 * item.price) + '</b> pair' : '') + '</td>' +
           '<td>' + esc(item.ticketType || '—') + (item.delivery ? ' · <span style="color:var(--text-secondary)">' + esc(item.delivery) + '</span>' : '') + '</td>' +
           '<td>' + esc(item.seller || '—') + '</td>' +
-          '<td style="color:var(--text-secondary)">' + esc(item.flags || '—') + '</td>' +
+          '<td style="color:var(--text-secondary)">' + esc(rowNotes || '—') + '</td>' +
           '</tr>';
       }
 
