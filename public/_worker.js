@@ -392,6 +392,7 @@ async function fetchShowDetailData(env, date, slot) {
   const previous = records[1] ?? null;
   const latestDiff = current ? compareListings(previous, current) : null;
   const pairs = await currentPair(env, date);
+  const singlesWithFlags = annotateSingleOnly(current, pairs);
 
   const history = records.slice(0, 24).map((rec, idx) => {
     const prev = records[idx + 1] ?? null;
@@ -408,8 +409,9 @@ async function fetchShowDetailData(env, date, slot) {
   return {
     showDate: date,
     album: initial.albums[date],
-    current: annotateSingleOnly(current, pairs),
+    current: singlesWithFlags,
     pairs,
+    allListings: combinedTicketOffers(singlesWithFlags, pairs),
     previous: summarizeDetail(previous),
     diff: latestDiff,
     history
@@ -1774,7 +1776,7 @@ const CLIENT_SCRIPT = String.raw`
     railSearch: '',
     railMonth: 'all',
     railSort: 'date',
-    listingQuantity: 1,
+    listingQuantity: 0,
     listingSection: 'all',
     listingSearch: '',
     listingSort: 'price-asc',
@@ -2361,9 +2363,11 @@ const CLIENT_SCRIPT = String.raw`
   function renderTabs() {
     var d = state.selectedDate;
     var detailData = state.detailCache[d];
-    var isPair = state.listingQuantity === 2 && state.activeTab === 'listings';
-    var cur = detailData ? (isPair ? detailData.pairs : detailData.current) : null;
-    var listings = cur && cur.listings ? cur.listings : [];
+    var inListings = state.activeTab === 'listings';
+    var isAll = state.listingQuantity === 0 && inListings;
+    var isPair = state.listingQuantity === 2 && inListings;
+    var cur = detailData ? (isPair ? detailData.pairs : isAll ? detailData.current || detailData.pairs : detailData.current) : null;
+    var listings = isAll ? (detailData && detailData.allListings || []) : (cur && cur.listings || []);
     var snaps = detailData && detailData.history ? detailData.history : [];
 
     E('countListings').textContent = listings.length || '0';
@@ -2383,7 +2387,8 @@ const CLIENT_SCRIPT = String.raw`
         return;
       }
       var quantityBar = '<div class="toolbar"><div class="chip-group" aria-label="Ticket quantity">' +
-        '<button type="button" class="chip' + (isPair ? '' : ' active') + '" data-qty="1" aria-pressed="' + (!isPair) + '">1 ticket</button>' +
+        '<button type="button" class="chip' + (isAll ? ' active' : '') + '" data-qty="0" aria-pressed="' + isAll + '">All tickets</button>' +
+        '<button type="button" class="chip' + (!isPair && !isAll ? ' active' : '') + '" data-qty="1" aria-pressed="' + (!isPair && !isAll) + '">1 ticket</button>' +
         '<button type="button" class="chip' + (isPair ? ' active' : '') + '" data-qty="2" aria-pressed="' + isPair + '">2 tickets together</button></div>' +
         '<a class="btn btn-subtle" href="/pairs/' + d + '">Pair history</a></div>';
       function bindQuantity() {
@@ -2397,13 +2402,13 @@ const CLIENT_SCRIPT = String.raw`
         });
       }
       if (!cur) {
-        body.innerHTML = quantityBar + '<div class="empty-state">No verified ' + (isPair ? 'adjacent-pair' : 'single-ticket') + ' snapshot has been recorded for this show yet.</div>';
+        body.innerHTML = quantityBar + '<div class="empty-state">No verified ' + (isPair ? 'adjacent-pair' : isAll ? 'ticket' : 'single-ticket') + ' snapshot has been recorded for this show yet.</div>';
         bindQuantity();
         return;
       }
 
       var diffHtml = '';
-      if (!isPair && detailData.previous) {
+      if (!isAll && !isPair && detailData.previous) {
         var df = detailData.diff;
         var priceStep = cur.cheapestVisible - detailData.previous.cheapestVisible;
         var summaryPills =
@@ -2426,7 +2431,7 @@ const CLIENT_SCRIPT = String.raw`
       }
 
       if (!listings.length) {
-        body.innerHTML = quantityBar + diffHtml + '<div class="empty-state">' + (isPair ? 'No adjacent pairs were shown at this check.' : 'Only section price summaries were saved for this check.') + '</div>';
+        body.innerHTML = quantityBar + diffHtml + '<div class="empty-state">' + (isPair ? 'No adjacent pairs were shown at this check.' : isAll ? 'No individual listings were saved in the latest available checks.' : 'Only section price summaries were saved for this check.') + '</div>';
         bindQuantity();
         bindDiffToggle();
         return;
@@ -2453,12 +2458,26 @@ const CLIENT_SCRIPT = String.raw`
         var item = filtered[r];
         var sTag = detectSectionTag(item.section);
         var only = !isPair && item.singleOnly === true;
+        var any1 = item.singleCount > 0, any2 = item.pairCount > 0;
+        var status = '';
+        if (isAll && !only) {
+          var label = any1 && any2 ? '1 or 2 tickets' : any2 ? '2 together' : 'Seen in 1-ticket view';
+          if (item.mergeKind === 'group') label = (item.singleCount || 0) + ' in 1-ticket view · ' + (item.pairCount || 0) + ' in 2-ticket view';
+          var context = item.mergeKind === 'group' ? 'Grouped by identical public details. The exact overlap is unknown.' :
+            item.mergeKind === 'details' ? 'Matched using the same publicly displayed listing details.' : '';
+          status = ' <span class="badge badge-neutral"' + (context ? ' title="' + esc(context) + '"' : '') + '>' + label + '</span>';
+        }
+        var quote = '<b style="font-size:0.94rem">' + priceExact(item.price) + '</b>';
+        if (isAll) {
+          quote = any1 ? '<b>' + priceExact(item.singlePrice) + '</b> for 1' : '';
+          if (any2) quote += (quote ? '<br>' : '') + '<b>' + priceExact(2 * item.pairPrice) + '</b> pair <small>· ' + priceExact(item.pairPrice) + '/ticket</small>';
+        }
         rowsHtml +=
           '<tr' + (only ? ' class="single-only-row"' : '') + '>' +
-          '<td>' + (sTag ? '<span class="sec-pill sec-' + sTag + '">' + sTag + '</span> ' : '') + '<b>' + esc(item.section || '—') + '</b>' + (only ? ' <span class="badge single-only-badge">1 ticket only</span>' : '') + '</td>' +
+          '<td>' + (sTag ? '<span class="sec-pill sec-' + sTag + '">' + sTag + '</span> ' : '') + '<b>' + esc(item.section || '—') + '</b>' + (only ? ' <span class="badge single-only-badge">1 ticket only</span>' : status) + '</td>' +
           '<td>' + esc(item.seat || '—') + '</td>' +
-          '<td class="num-right"><b style="font-size:0.94rem">' + priceExact(item.price) + '</b>' +
-          (item.price === minVisible ? ' <span class="badge badge-good">Floor</span>' : '') +
+          '<td class="num-right">' + quote +
+          (!isAll && item.price === minVisible ? ' <span class="badge badge-good">Floor</span>' : '') +
           (isPair ? '<br><b>' + priceExact(2 * item.price) + '</b> pair' : '') + '</td>' +
           '<td>' + esc(item.ticketType || '—') + (item.delivery ? ' · <span style="color:var(--text-secondary)">' + esc(item.delivery) + '</span>' : '') + '</td>' +
           '<td>' + esc(item.seller || '—') + '</td>' +
@@ -2473,7 +2492,9 @@ const CLIENT_SCRIPT = String.raw`
 
       body.innerHTML =
         quantityBar + diffHtml +
-        (isPair ? '<p class="dim">Pair snapshot: ' + esc(fmtTime(cur.observedAt)) + ' HKT. Pair totals exclude checkout fees.</p>' : '') +
+        (isPair ? '<p class="dim">Pair snapshot: ' + esc(fmtTime(cur.observedAt)) + ' HKT. Pair totals exclude checkout fees.</p>' :
+          isAll ? '<p class="dim">1-ticket check: ' + (detailData.current ? esc(fmtTime(detailData.current.observedAt)) + ' HKT' : 'not yet recorded') +
+            ' · Pair check: ' + (detailData.pairs ? esc(fmtTime(detailData.pairs.observedAt)) + ' HKT' : 'not yet recorded') + '</p>' : '') +
         '<div class="toolbar">' +
         '<div class="toolbar-left"><div class="chip-group">' + secChips + '</div></div>' +
         '<div class="toolbar-right">' +
@@ -2484,11 +2505,13 @@ const CLIENT_SCRIPT = String.raw`
         '<option value="section"' + (state.listingSort === 'section' ? ' selected' : '') + '>By Section</option>' +
         '</select></div></div>' +
         (filtered.length
-          ? '<div class="table-wrap"><table><thead><tr><th>Section / Row</th><th>Seat</th><th class="num-right">' + (isPair ? 'Per Ticket / Pair' : '1-Ticket Price') + '</th><th>Type &amp; Delivery</th><th>Seller</th><th>Notes</th></tr></thead><tbody>' + rowsHtml + '</tbody></table></div>'
+          ? '<div class="table-wrap"><table><thead><tr><th>Section / Row</th><th>Seat</th><th class="num-right">' + (isPair ? 'Per Ticket / Pair' : isAll ? 'Ticket / Pair Price' : '1-Ticket Price') + '</th><th>Type &amp; Delivery</th><th>Seller</th><th>Notes</th></tr></thead><tbody>' + rowsHtml + '</tbody></table></div>'
           : '<div class="empty-state">No listings match that section or search filter.</div>') +
         '<p style="margin:0.65rem 0 0;font-size:0.77rem;color:var(--text-muted)">' +
-        listings.length + ' listing cards captured' + (cur.listingCount ? ' of ' + cur.listingCount + ' reported' : '') +
-        ' · ' + (cur.complete ? 'Complete view capture' : 'Partial listing capture') + ' · Prices in HKD before checkout fees.</p>';
+        (isAll
+          ? listings.length + ' combined rows · Identical offers from both views are grouped'
+          : listings.length + ' listing cards captured' + (cur.listingCount ? ' of ' + cur.listingCount + ' reported' : '') + ' · ' + (cur.complete ? 'Complete view capture' : 'Partial listing capture')) +
+        ' · Prices in HKD before checkout fees.</p>';
 
       bindQuantity();
       bindDiffToggle();
@@ -3751,6 +3774,50 @@ function annotateSingleOnly(single, pair) {
     });
   };
   return {...single, listings: single.listings.map(c => ({...c, singleOnly: classify(c)}))};
+}
+
+function combinedTicketOffers(single, pair) {
+  const one = single?.listings ?? [], two = pair?.listings ?? [];
+  const usedOne = new Set(), usedTwo = new Set(), out = [];
+  const norm = s => String(s ?? '').normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase();
+  const fingerprint = card => JSON.stringify([
+    card.price, card.section, card.seat, card.ticketType, card.delivery, card.seller
+  ].map(norm));
+  const record = (a,b,mergeKind) => {
+    const x = a[0] ?? b[0];
+    return {
+      ...x,
+      price: Math.min(a[0]?.price ?? Infinity,b[0]?.price ?? Infinity),
+      singlePrice: a[0]?.price ?? null, pairPrice: b[0]?.price ?? null,
+      singleCount: a.length, pairCount: b.length, mergeKind,
+      singleOnly: b.length === 0 && a.length > 0 && a.every(c=>c.singleOnly === true)
+    };
+  };
+  const ids = (cards) => {
+    const map = new Map();
+    cards.forEach((c,i)=>{if(!c.id)return;const v=map.get(c.id)??[];v.push(i);map.set(c.id,v);});
+    return map;
+  };
+  const aIds=ids(one),bIds=ids(two);
+  for(const [id,a] of aIds){
+    const b=bIds.get(id);
+    if(a.length!==1||b?.length!==1)continue;
+    usedOne.add(a[0]);usedTwo.add(b[0]);out.push(record([one[a[0]]],[two[b[0]]],'id'));
+  }
+  const byDetails=new Map();
+  [one,two].forEach((cards,side)=>cards.forEach((card,idx)=>{
+    if((side===0?usedOne:usedTwo).has(idx))return;
+    const key=fingerprint(card);
+    const group=byDetails.get(key)??[[],[]];
+    group[side].push(card);
+    byDetails.set(key,group);
+  }));
+  for(const [a,b] of byDetails.values()) {
+    const sameVisibleListing=a.length===1&&b.length===1&&!(a[0].id&&b[0].id&&a[0].id!==b[0].id);
+    const k=sameVisibleListing?'details':a.length+b.length>1?'group':'quantity';
+    out.push(record(a,b,k));
+  }
+  return out;
 }
 
 function pairPage(title, body) {

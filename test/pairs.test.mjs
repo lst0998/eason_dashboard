@@ -56,3 +56,27 @@ test('single view marks only listings demonstrably absent from a fresh complete 
  const h=await (await load('/',env)).text();
  assert.ok(h.includes('1 ticket only')&&h.includes('data-qty'));
 });
+test('All tickets is the default list and shared offers appear once without inventing overlap',async()=>{
+ const {db,env}=pairEnv(), singles=new DatabaseSync(':memory:');
+ for(const name of ['0001_history.sql','0002_detailed.sql'])singles.exec(read('migrations/'+name));
+ const shared={...listing,id:'shared',seat:'Seat11-12',seller:'Sample'};
+ const exact={...listing,id:'',seat:'Seat14-15',seller:''};
+ const indistinguishable={...exact,seat:'Random',section:'HKD 1280'};
+ const onlySingle={...exact,seat:'Seat3',section:'Stalls（Row A-S） O'};
+ const onlyPair={...exact,seat:'Seat19-20',price:4100};
+ const sing=[shared,exact,indistinguishable,indistinguishable,onlySingle];
+ const pairs=[{...shared,price:3900},exact,indistinguishable,onlyPair];
+ singles.prepare('INSERT INTO detailed_observations VALUES (?,?,?,?)').run(day,slot,observed,JSON.stringify({...record,quantity:1,listingCount:sing.length,listings:sing,cheapestVisible:3600}));
+ db.prepare('UPDATE pair_observations SET data=? WHERE show_date=?').run(JSON.stringify({...record,listingCount:pairs.length,listings:pairs}),day);
+ env.DB=mock(singles);
+ const {allListings}=await (await load('/api/show-detail?date='+day,env)).json();
+ assert.equal(allListings.length,5);
+ const both=allListings.find(x=>x.id==='shared');
+ assert.deepEqual([both.singleCount,both.pairCount,both.singlePrice,both.pairPrice,both.mergeKind],[1,1,3600,3900,'id']);
+ const details=allListings.find(x=>x.seat==='Seat14-15');
+ assert.deepEqual([details.singleCount,details.pairCount,details.mergeKind],[1,1,'details']);
+ const group=allListings.find(x=>x.seat==='Random');
+ assert.deepEqual([group.singleCount,group.pairCount,group.mergeKind,group.singleOnly],[2,1,'group',false]);
+ const h=await (await load('/',env)).text();
+ assert.ok(h.includes('listingQuantity: 0')&&h.includes('All tickets'));
+});
