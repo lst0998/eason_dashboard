@@ -122,19 +122,29 @@ const visibleText = (v) =>
 
 function cleanListings(o) {
   if (!Array.isArray(o.listings) || !o.listings.length || o.listings.length > 500) return {};
-  const fields = ["section", "seat", "ticketType", "delivery", "seller", "flags"];
+  const fields = ["section", "seat", "ticketType", "delivery", "seller"];
   const listings = o.listings
     .filter((x) => safePrice(x?.price))
     .map((x) => ({
       price: x.price,
       ...Object.fromEntries(fields.map((k) => [k, visibleText(x[k])])),
-      id: visibleText(x.id)
+      id: visibleText(x.id),
+      flags: Array.isArray(x.flags) ? x.flags.map(visibleText).filter(Boolean).join(" · ").slice(0, 160) : visibleText(x.flags)
     }));
   if (!listings.length) return {};
   return {
     listings,
     complete: o.complete === true && listings.length === o.listings.length && listings.length === o.listingCount
   };
+}
+
+function detailSourceUrl(value) {
+  try {
+    const url = new URL(value);
+    return url.origin === "https://www.moretickets.com" && url.pathname === "/pick-seat" ? url : null;
+  } catch {
+    return null;
+  }
 }
 
 function cleanDetail(o) {
@@ -144,13 +154,8 @@ function cleanDetail(o) {
   if (!Number.isFinite(Date.parse(o.observedAt)) || !Number.isFinite(Date.parse(o.scheduledFor)) || Date.parse(o.observedAt) > Date.now() + 300000) {
     return null;
   }
-  let source;
-  try {
-    source = new URL(o.source);
-  } catch {
-    return null;
-  }
-  if (source.origin !== "https://www.moretickets.com" || source.pathname !== "/pick-seat") return null;
+  const source = detailSourceUrl(o.source);
+  if (!source) return null;
   const sectionMin = {};
   for (const k of detailSections) {
     const v = o.sectionMin?.[k];
@@ -383,73 +388,83 @@ function combinedStartingSeries(more, piaoniu, since = RETENTION_SINCE) {
   return result;
 }
 
-async function fetchOverviewData(env) {
-  const latest = {};
-  for (const o of initial.history) {
-    for (const [d, price] of Object.entries(o.prices)) {
-      if (!latest[d] || latest[d].observedAt < o.observedAt) {
-        latest[d] = { price, observedAt: o.observedAt };
-      }
-    }
-  }
+function freshMarketQuotes(quotes, referenceMs) {
+  return quotes.filter(q => {
+    const age = referenceMs - Date.parse(q.observedAt);
+    return age >= 0 && age <= MARKET_QUOTE_WINDOW;
+  });
+}
 
-  const nowMs = Date.now();
-  const nowIso = new Date(nowMs).toISOString();
-  const since24h = new Date(Math.max(Date.parse(RETENTION_SINCE), nowMs - 86400000)).toISOString();
-  const warmFrom = new Date(Math.max(Date.parse(RETENTION_SINCE), Date.parse(since24h) - MARKET_QUOTE_WINDOW)).toISOString();
-  const latestQueries = showDates.map((d) =>
+async function latestStartingPrices(env, nowIso) {
+  const queries = showDates.map((d) =>
     env.DB.prepare(
       "SELECT observed_at, json_extract(prices, ?) AS price FROM observations WHERE observed_at <= ? AND json_extract(prices, ?) IS NOT NULL ORDER BY observed_at DESC LIMIT 1"
     ).bind('$."' + d + '"', nowIso, '$."' + d + '"')
   );
-  const recent24hQuery = env.DB.prepare(
-    "SELECT observed_at, prices FROM observations WHERE observed_at >= ? AND observed_at <= ? ORDER BY observed_at DESC LIMIT 5000"
-  ).bind(warmFrom, nowIso);
-
-  const [batchResults, piaRecentRows, piaLatestRows] = await Promise.all([
-    env.DB.batch([...latestQueries, recent24hQuery]),
-    marketPiaoniuHistory(env, warmFrom, null, nowIso),
-    marketPiaoniuLatest(env, nowIso)
-  ]);
+  const [rows, piaQuotes] = await Promise.all([env.DB.batch(queries), marketPiaoniuLatest(env, nowIso)]);
+  const nowMs = Date.parse(nowIso);
+  const piaByShow = groupMarketByShow(freshMarketQuotes(piaQuotes, nowMs));
+  const latest = {}, moreticketsLatest = {};
   showDates.forEach((d, i) => {
-    const o = batchResults[i]?.results?.[0];
-    if (o && Number.isFinite(o.price) && (!latest[d] || latest[d].observedAt < o.observed_at)) {
-      latest[d] = { observedAt: o.observed_at, price: o.price };
+    const row = rows[i]?.results?.[0];
+    if (row && safePrice(row.price)) {
+      moreticketsLatest[d] = { price: row.price, observedAt: row.observed_at };
     }
+    for (const rec of initial.history) {
+      const price = rec.prices[d];
+      if (safePrice(price) && rec.observedAt <= nowIso && (!moreticketsLatest[d] || moreticketsLatest[d].observedAt < rec.observedAt)) {
+        moreticketsLatest[d] = { price, observedAt: rec.observedAt };
+      }
+    }
+    const more = moreticketsLatest[d];
+    const freshMore = more && nowMs - Date.parse(more.observedAt) <= MARKET_QUOTE_WINDOW;
+    const current = combinedStartingSeries(freshMore ? [more] : [], piaByShow.get(d) || []).at(-1);
+    if (current) latest[d] = current;
+    // Preserve a last confirmed MoreTickets reading, identified by its original timestamp.
+    else if (more) latest[d] = { ...more, source: 'moretickets', sourceObservedAt: more.observedAt };
   });
+  return { latest, moreticketsLatest };
+}
 
-  const moreRecent = merge(batchResults[showDates.length]?.results || []);
-  const moreticketsLatest = { ...latest };
-  const piaByShow = groupMarketByShow(piaRecentRows), piaLatestByShow = groupMarketByShow(piaLatestRows);
+async function latestSingleDetails(env) {
+  const rows = await env.DB.batch(showDates.map(d => env.DB.prepare(
+    "SELECT data FROM detailed_observations WHERE show_date = ? ORDER BY scheduled_for DESC LIMIT 1"
+  ).bind(d)));
+  return Object.fromEntries(showDates.flatMap((d, i) => {
+    const rec = parseDetailRow(rows[i]?.results?.[0]);
+    return rec ? [[d, rec]] : [];
+  }));
+}
+
+async function fetchOverviewData(env) {
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const since24h = new Date(Math.max(Date.parse(RETENTION_SINCE), nowMs - 86400000)).toISOString();
+  const warmFrom = new Date(Math.max(Date.parse(RETENTION_SINCE), Date.parse(since24h) - MARKET_QUOTE_WINDOW)).toISOString();
+  const [{ latest, moreticketsLatest }, recentRows, piaRecentRows, detailRows] = await Promise.all([
+    latestStartingPrices(env, nowIso),
+    env.DB.prepare("SELECT observed_at, prices FROM observations WHERE observed_at >= ? AND observed_at <= ? ORDER BY observed_at DESC LIMIT 5000")
+      .bind(warmFrom, nowIso).all(),
+    marketPiaoniuHistory(env, warmFrom, null, nowIso),
+    latestSingleDetails(env).catch(() => ({}))
+  ]);
+  const moreRecent = merge(recentRows.results || []);
+  const piaByShow = groupMarketByShow(piaRecentRows);
   const stats24h = {};
   for (const d of showDates) {
     const more = moreRecent.filter(x => Number.isFinite(x.prices[d])).map(x => ({ price: x.prices[d], observedAt: x.observedAt }));
     const series = combinedStartingSeries(more, piaByShow.get(d) || [], since24h);
-    const current = combinedStartingSeries(latest[d] ? [latest[d]] : [], piaLatestByShow.get(d) || []).at(-1);
-    if (current) latest[d] = current;
     const pts = series.map(x => x.price);
     if (pts.length) {
       const open = pts[0];
-      const close = latest[d]?.price ?? pts[pts.length - 1];
+      const close = pts[pts.length - 1];
       const low = Math.min(...pts, close), high = Math.max(...pts, close);
       stats24h[d] = { low, high, open, close, change: pts.length > 1 ? close - open : 0,
         count: pts.length, spark: downsample(pts, 20) };
     }
   }
 
-  const details = {};
-  try {
-    const detailRows = await env.DB.batch(
-      showDates.map((d) =>
-        env.DB.prepare("SELECT data FROM detailed_observations WHERE show_date = ? ORDER BY scheduled_for DESC LIMIT 1").bind(d)
-      )
-    );
-    showDates.forEach((d, i) => {
-      const cleaned = parseDetailRow(detailRows[i]?.results?.[0]);
-      if (cleaned) details[d] = summarizeDetail(cleaned);
-    });
-  } catch {}
-
+  const details = Object.fromEntries(Object.entries(detailRows).map(([d, rec]) => [d, summarizeDetail(rec)]));
   return { albums: initial.albums, latest, moreticketsLatest, stats24h, details };
 }
 
@@ -486,6 +501,66 @@ async function matchSnapshotPiaoniuQuotes(env, date, records, quantity) {
     if (idx === -1) return null;
     const age = recMs - quoteTimes[idx];
     return age >= 0 && age <= MARKET_QUOTE_WINDOW ? quotes[idx] : null;
+  });
+}
+
+async function quantitySnapshotSeries(env, date, quantity, since, until) {
+  const pair = quantity === 2;
+  const db = pair ? env.PAIRS_DB : env.DB;
+  if (!db) return [];
+
+  // Project just the validated snapshot metadata; never send entire inventories to the chart.
+  const table = pair ? "pair_observations" : "detailed_observations";
+  const price = pair
+    ? "(SELECT MIN(json_extract(value, '$.price')) FROM json_each(data, '$.listings') " +
+      "WHERE value IS NOT NULL AND type = 'object' AND json_type(value, '$.price') = 'integer' " +
+      "AND json_extract(value, '$.price') BETWEEN 1 AND 1000000)"
+    : "json_extract(data, '$.cheapestVisible')";
+  const pairFields = pair
+    ? ", json_extract(data, '$.listingCount') AS listing_count, json_array_length(data, '$.listings') AS card_count, " +
+      "json_extract(data, '$.complete') AS complete"
+    : "";
+  const pairWhere = pair ? " AND json_type(data, '$.adjacent') = 'true' AND json_type(data, '$.listings') = 'array'" : "";
+  const r = await db.prepare(
+    "SELECT scheduled_for, observed_at, json_extract(data, '$.source') AS source, " + price + " AS price" + pairFields +
+    " FROM " + table + " WHERE show_date = ? AND observed_at >= ? AND observed_at <= ? AND json_valid(data)" +
+    " AND json_extract(data, '$.showDate') = show_date AND json_extract(data, '$.scheduledFor') = scheduled_for" +
+    " AND json_extract(data, '$.observedAt') = observed_at AND json_extract(data, '$.currency') = 'HKD'" +
+    " AND json_extract(data, '$.quantity') = ?" + pairWhere +
+    " ORDER BY observed_at DESC, scheduled_for DESC LIMIT 25000"
+  ).bind(date, since, until, quantity).all();
+
+  const records = (r.results || []).reverse().flatMap(row => {
+    if (!detailSourceUrl(row.source) || !Number.isFinite(Date.parse(row.observed_at)) ||
+        !Number.isFinite(Date.parse(row.scheduled_for))) return [];
+    // Pair archive accepts a confirmed empty list, but not invalid/oversize nonempty data.
+    const empty = pair && row.listing_count === 0 && row.card_count === 0;
+    if (!empty && (!safePrice(row.price) || (pair && (row.card_count < 1 || row.card_count > 500)))) return [];
+    return [{
+      scheduledFor: row.scheduled_for,
+      observedAt: row.observed_at,
+      cheapestVisible: empty ? null : row.price,
+      confirmedEmpty: empty && row.complete === 1
+    }];
+  });
+  const quotes = await matchSnapshotPiaoniuQuotes(env, date, records, quantity);
+  let gap = false;
+  return records.flatMap((rec, idx) => {
+    const quote = quotes[idx];
+    const low = snapshotLowest(rec, quote);
+    if (low.price === null) {
+      gap ||= rec.confirmedEmpty;
+      return [];
+    }
+    const pt = {
+      observedAt: rec.observedAt, snapshotSlot: rec.scheduledFor,
+      quantity, price: low.price, source: low.source,
+      sourceObservedAt: low.source === 'piaoniu' ? quote.observedAt : rec.observedAt,
+      ...(low.source === 'piaoniu' ? { fxDate: quote.fxDate } : {}),
+      ...(gap ? { breakBefore: true } : {})
+    };
+    gap = false;
+    return [pt];
   });
 }
 
@@ -526,17 +601,6 @@ async function recentPairSnapshots(env, date) {
   }
 }
 
-async function latestObservationTime(env, date, until = new Date().toISOString()) {
-  try {
-    const r = await env.DB.prepare(
-      "SELECT observed_at FROM observations WHERE observed_at <= ? AND json_extract(prices, ?) IS NOT NULL ORDER BY observed_at DESC LIMIT 1"
-    ).bind(until, '$."' + date + '"').all();
-    return r?.results?.[0]?.observed_at ?? null;
-  } catch {
-    return null;
-  }
-}
-
 async function piaoniuPricesAt(env, showDate, observedThrough = null) {
   try {
     const cutoff = observedThrough || new Date().toISOString();
@@ -553,10 +617,7 @@ async function piaoniuPricesAt(env, showDate, observedThrough = null) {
 
 async function snapshotMarketQuotes(env, date, observedAt) {
   const instant = Date.parse(observedAt);
-  return (await piaoniuPricesAt(env, date, observedAt)).filter(q => {
-    const age = instant - Date.parse(q.observedAt);
-    return q.showDate === date && age >= 0 && age <= MARKET_QUOTE_WINDOW;
-  });
+  return freshMarketQuotes((await piaoniuPricesAt(env, date, observedAt)).filter(q => q.showDate === date), instant);
 }
 
 async function snapshotMarketRows(env, date, snapshot, quantity) {
@@ -580,7 +641,7 @@ function snapshotMarketRow(c, detail, isMin = false) {
   const search = esc((c.section + ' 隨機 票牛 piaoniu').toLowerCase());
   return '<tr data-source="piaoniu"' + (detail ? ' data-sec="" data-search="' + search + '"' : '') + '><td><b>' +
     esc(c.section) + '</b></td><td>—</td><td class="num-right"><b>' + hkPrice(c.price) + '</b>' +
-    (detail && isMin ? ' <span class="badge badge-good">最低價</span>' : '') + '</td><td>—</td>' +
+    (isMin ? ' <span class="badge badge-good">最低價</span>' : '') + '</td><td>—</td>' +
     (detail ? '<td>—</td>' : '') + '<td>—</td><td style="color:var(--text-secondary)">票牛</td></tr>';
 }
 
@@ -612,11 +673,21 @@ async function fetchShowDetailData(env, date, slot, quantity = 1) {
     const previous = parse(list[1]);
     const diff = compareListings(previous, current);
     const nextSlot = newerRows?.results?.[0]?.scheduled_for ?? null;
+    const qty = pair ? 2 : 1;
+    const [piaoniuPrices, prevQuotes] = await Promise.all([
+      snapshotMarketQuotes(env, date, current.observedAt),
+      previous ? snapshotMarketQuotes(env, date, previous.observedAt) : []
+    ]);
+    const low = snapshotLowest(current, piaoniuPrices.find(q => q.quantity === qty));
+    const prevLow = snapshotLowest(previous, prevQuotes.find(q => q.quantity === qty));
     return {
       showDate: date,
       album: initial.albums[date],
       current,
-      piaoniuPrices: await snapshotMarketQuotes(env, date, current.observedAt),
+      piaoniuPrices,
+      lowestPrice: low.price,
+      lowestSource: low.source,
+      lowestDelta: low.price !== null && prevLow.price !== null ? low.price - prevLow.price : null,
       previous: summarizeDetail(previous),
       diff,
       prevSlot: previous?.scheduledFor ?? null,
@@ -625,13 +696,12 @@ async function fetchShowDetailData(env, date, slot, quantity = 1) {
   }
 
   const nowIso = new Date().toISOString();
-  const [res, pairRecords, rawPiaoniuPrices, latestObsAt] = await Promise.all([
+  const [res, pairRecords, rawPiaoniuPrices] = await Promise.all([
     env.DB.prepare(
       "SELECT data FROM detailed_observations WHERE show_date = ? ORDER BY scheduled_for DESC LIMIT 25"
     ).bind(date).all(),
     recentPairSnapshots(env, date),
-    piaoniuPricesAt(env, date, nowIso),
-    latestObservationTime(env, date, nowIso)
+    piaoniuPricesAt(env, date, nowIso)
   ]);
 
   const records = (res?.results ?? []).map(parseDetailRow).filter(Boolean);
@@ -645,16 +715,7 @@ async function fetchShowDetailData(env, date, slot, quantity = 1) {
   const allListings = combinedTicketOffers(singlesWithFlags, pairs);
   const singleOnlyListings = canClassifySingleOnly ? allListings.filter(c => c.singleOnly === true && c.pairCount === 0) : [];
 
-  const refTimes = [latestObsAt, current?.observedAt, pairs?.observedAt, ...rawPiaoniuPrices.map(q => q.observedAt)]
-    .map(t => Date.parse(t))
-    .filter(Number.isFinite);
-  const referenceMs = refTimes.length ? Math.max(...refTimes) : NaN;
-  const piaoniuPrices = Number.isFinite(referenceMs)
-    ? rawPiaoniuPrices.filter(q => {
-        const age = referenceMs - Date.parse(q.observedAt);
-        return age >= 0 && age <= MARKET_QUOTE_WINDOW;
-      })
-    : rawPiaoniuPrices;
+  const piaoniuPrices = freshMarketQuotes(rawPiaoniuPrices, Date.parse(nowIso));
 
   const [singleQuotes, pairQuotes] = await Promise.all([
     matchSnapshotPiaoniuQuotes(env, date, records, 1),
@@ -1435,6 +1496,8 @@ button.pulse-card:active {
   color: var(--text);
 }
 
+.has-snapshot-points { cursor: pointer; }
+.chart-snapshot-link { color: var(--accent); text-decoration: underline; }
 .chart-readout {
   min-height: 1.5rem;
   display: flex;
@@ -2424,14 +2487,14 @@ const CLIENT_SCRIPT = String.raw`(function () {
       : (curDetail ? curDetail.cheapestVisible : null);
     var rangeDiff = state.chartQuantity === 'all' && pList.length > 1 ? pList[pList.length - 1] - pList[0] : null;
     var rangePct = (rangeDiff !== null && pList[0] > 0)
-      ? ' (' + (rangeDiff > 0 ? '+' : '−') + Math.abs((rangeDiff / pList[0]) * 100).toFixed(1) + '%)'
+      ? ' (' + (rangeDiff < 0 ? '−' : rangeDiff > 0 ? '+' : '') + Math.abs((rangeDiff / pList[0]) * 100).toFixed(1) + '%)'
       : '';
 
     E('kpiCurrent').innerHTML = priceFrom(curPrice) + (rangeDiff !== null ? ' ' + deltaBadge(rangeDiff, rangePct) : '');
     E('kpiUpdated').textContent = lastObs
-      ? (lastObs.source === 'piaoniu'
-          ? '票牛' + (lastObs.quantity === 2 ? '（2 張每張）' : lastObs.quantity === 1 ? '（1 張）' : '') + ' · 港幣約數 · '
-          : 'MoreTickets · ') + fmtTime(lastObs.sourceObservedAt || lastObs.observedAt)
+      ? (Date.now() - Date.parse(lastObs.sourceObservedAt || lastObs.observedAt) > 60 * 60000 ? '上次記錄 · ' : '') +
+          formatPointSource(lastObs, 'all') + (lastObs.source === 'piaoniu' && lastObs.quantity === 2 ? ' · 兩張不保證連座' : '') +
+          ' · ' + fmtTime(lastObs.sourceObservedAt || lastObs.observedAt)
       : (curDetail ? '快照 ' + fmtTime(curDetail.observedAt) : '尚未有已核實的票價');
 
     // KPI 2: Range Low & High Gauge
@@ -2481,6 +2544,17 @@ const CLIENT_SCRIPT = String.raw`(function () {
   }
 
   // Interactive SVG Chart with Touch & Pointer Scrubber
+  function chartPointHasSnapshot(point) {
+    return Boolean(point && (state.chartQuantity === '1' || state.chartQuantity === '2') &&
+      point.quantity === Number(state.chartQuantity) && point.snapshotSlot);
+  }
+
+  function chartSnapshotHref(point) {
+    if (!chartPointHasSnapshot(point)) return null;
+    return (point.quantity === 2 ? '/pairs/' : '/detailed/') + state.selectedDate +
+      '/snapshot/' + encodeURIComponent(point.snapshotSlot);
+  }
+
   function drawChart(hoverIndex) {
     var c = E('chart');
     if (!c) return;
@@ -2490,6 +2564,7 @@ const CLIENT_SCRIPT = String.raw`(function () {
     c.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
 
     var pts = state.points;
+    c.classList.toggle('has-snapshot-points', pts.some(chartPointHasSnapshot));
     if (!pts.length) {
       var emptyMsg = state.seriesLoading ? '正在載入起步價走勢…' : '所選時段沒有已核實的起步價';
       c.innerHTML =
@@ -2536,7 +2611,7 @@ const CLIENT_SCRIPT = String.raw`(function () {
     var segments = [];
     var curSeg = [];
     for (var i = 0; i < pts.length; i++) {
-      if (i > 0 && tt[i] - tt[i - 1] >= 60 * 60 * 1000) {
+      if (i > 0 && (pts[i].breakBefore || tt[i] - tt[i - 1] >= 60 * 60 * 1000)) {
         segments.push(curSeg);
         curSeg = [];
       }
@@ -2579,15 +2654,18 @@ const CLIENT_SCRIPT = String.raw`(function () {
       out += '<circle cx="' + hx + '" cy="' + hy + '" r="5.5" fill="#875325" stroke="#f5efe5" stroke-width="2"/>';
       var pt = pts[hoverIndex];
       var vsLow = p[hoverIndex] - realLo;
-      var quoteSuffix = pt.sourceObservedAt && pt.sourceObservedAt !== pt.observedAt ? ' · 報價 ' + fmtTime(pt.sourceObservedAt) : '';
+      var quoteSuffix = pt.sourceObservedAt && pt.sourceObservedAt !== pt.observedAt ? ' · 報價 ' + fmtFullTime(pt.sourceObservedAt) : '';
+      if (pt.source === 'piaoniu' && pt.quantity === 2) quoteSuffix += ' · 兩張不保證連座';
+      var openHint = chartPointHasSnapshot(pt) ? ' · 點按開快照' : '';
       E('chartReadout').innerHTML =
-        '<span><b style="color:var(--text)">' + priceFrom(p[hoverIndex]) + '</b> · ' + esc(fmtFullTime(pt.observedAt)) + ' · ' + esc(formatPointSource(pt) + quoteSuffix) + '</span>' +
+        '<span><b style="color:var(--text)">' + priceFrom(p[hoverIndex]) + '</b> · ' + esc(fmtFullTime(pt.observedAt)) + ' · ' + esc(formatPointSource(pt) + quoteSuffix + openHint) + '</span>' +
         '<span>' + (vsLow === 0 ? '<span class="badge badge-good">時段最低價</span>' : '+HK$' + vsLow.toLocaleString('en-HK') + ' 高於時段最低價') + '</span>';
     } else {
       var modeLabel = state.chartQuantity === '1' ? '1 張快照走勢 · ' : (state.chartQuantity === '2' ? '2 張快照走勢 · ' : '');
       E('chartReadout').innerHTML =
         '<span>' + modeLabel + pts.length + ' 次已核實記錄 · 最低 <b style="color:var(--good)">' + priceExact(realLo) + '</b></span>' +
-        '<span>拖曳或移動游標查看 · 相隔 1 小時或以上不連線</span>';
+        '<span>' + (state.chartQuantity === 'all' ? '移動游標查看' : '點按開快照 · 左右鍵揀記錄，Enter 開啟') +
+        ' · 相隔 1 小時或以上不連線</span>';
     }
 
     c.innerHTML = out;
@@ -2596,30 +2674,67 @@ const CLIENT_SCRIPT = String.raw`(function () {
   function bindChartScrubber() {
     var c = E('chart');
     if (!c) return;
-    function scrub(clientX) {
-      if (!state.points.length) return;
+    var selected = null, selectedPoints = null, down = null;
+    function closest(clientX) {
+      var pts = state.points;
+      if (!pts.length) return null;
       var rect = c.getBoundingClientRect();
       var w = Math.max(300, Math.round(rect.width));
-      var l = 64, r = w - 14;
-      var relX = clientX - rect.left;
-      var ratio = Math.max(0, Math.min(1, (relX - l) / Math.max(1, r - l)));
-      var tt = state.points.map(function (o) { return Date.parse(o.observedAt); });
-      var targetT = tt[0] + ratio * (tt[tt.length - 1] - tt[0]);
-      var bestIdx = 0, bestDist = Infinity;
-      for (var i = 0; i < tt.length; i++) {
-        var dist = Math.abs(tt[i] - targetT);
-        if (dist < bestDist) { bestDist = dist; bestIdx = i; }
+      // Work in the SVG viewBox coordinate system, including narrow/mobile layouts.
+      var relX = (clientX - rect.left) * w / Math.max(1, rect.width);
+      var ratio = Math.max(0, Math.min(1, (relX - 64) / Math.max(1, w - 78)));
+      var first = Date.parse(pts[0].observedAt), last = Date.parse(pts[pts.length - 1].observedAt);
+      var target = first + ratio * (last - first);
+      var lo = 0, hi = pts.length - 1;
+      while (lo < hi) {
+        var mid = Math.floor((lo + hi) / 2);
+        if (Date.parse(pts[mid].observedAt) < target) lo = mid + 1;
+        else hi = mid;
       }
-      drawChart(bestIdx);
+      return lo > 0 && target - Date.parse(pts[lo - 1].observedAt) <= Date.parse(pts[lo].observedAt) - target ? lo - 1 : lo;
     }
-    c.addEventListener('pointermove', function (e) {
-      if (e.pointerType === 'mouse' || e.buttons > 0) scrub(e.clientX);
-    });
+    function show(i) {
+      if (i === selected && selectedPoints === state.points) return;
+      selected = i;
+      selectedPoints = state.points;
+      drawChart(i);
+    }
+    function open(i) {
+      var point = state.points[i];
+      if (chartPointHasSnapshot(point)) {
+        return openSnapshotModal(state.selectedDate, point.snapshotSlot, point.quantity);
+      }
+    }
     c.addEventListener('pointerdown', function (e) {
-      scrub(e.clientX);
+      if (e.button !== 0 || e.isPrimary === false) return;
+      down = { x: e.clientX, y: e.clientY, moved: false, points: state.points };
+      show(closest(e.clientX));
     });
-    c.addEventListener('pointerleave', function () {
-      drawChart(null);
+    c.addEventListener('pointermove', function (e) {
+      if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) down.moved = true;
+      if (e.pointerType === 'mouse' || down) show(closest(e.clientX));
+    });
+    c.addEventListener('pointercancel', function () { down = null; });
+    c.addEventListener('pointerleave', function () { down = null; show(null); });
+    c.addEventListener('click', function (e) {
+      var gesture = down;
+      down = null;
+      if (!gesture || gesture.moved || gesture.points !== state.points ||
+          Math.hypot(e.clientX - gesture.x, e.clientY - gesture.y) > 8) return;
+      return open(closest(e.clientX));
+    });
+    c.addEventListener('keydown', function (e) {
+      if (!state.points.length || !['ArrowLeft', 'ArrowRight', 'Home', 'End', 'Enter'].includes(e.key)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      var last = state.points.length - 1;
+      var i = selected == null || selectedPoints !== state.points ? last : Math.min(last, selected);
+      if (e.key === 'Enter') return open(i);
+      if (e.key === 'Home') i = 0;
+      else if (e.key === 'End') i = last;
+      else if (e.key === 'ArrowLeft') i = Math.max(0, i - 1);
+      else i = Math.min(last, i + 1);
+      show(i);
     });
   }
 
@@ -2696,15 +2811,12 @@ const CLIENT_SCRIPT = String.raw`(function () {
     });
   }
 
-  function renderPiaoniuRow(item, inSnapshot) {
+  function renderPiaoniuRow(item, inSnapshot, isMin) {
     var price = '<td class="num-right"><b style="font-size:0.94rem" title="' + esc(item.terms) + ' · 港幣換算約數 · ' +
-      esc(fmtFullTime(item.observedAt)) + ' · 歐洲央行參考匯率 ' + esc(item.fxDate) + '">' + priceExact(item.price) + '</b></td>';
+      esc(fmtFullTime(item.observedAt)) + ' · 歐洲央行參考匯率 ' + esc(item.fxDate) + '">' + priceExact(item.price) + '</b>' +
+      (isMin ? ' <span class="badge badge-good">最低價</span>' : '') + '</td>';
     return '<tr data-source="piaoniu"><td>' + esc(item.section) + '</td><td>—</td>' + price + '<td>—</td>' +
       (inSnapshot ? '<td>—</td><td>票牛</td>' : '<td>—</td><td style="color:var(--text-secondary)">票牛</td>') + '</tr>';
-  }
-
-  function piaoniuTableRows(quotes, quantity, inSnapshot) {
-    return piaoniuQuoteEntries(quotes, quantity).map(function(q) { return renderPiaoniuRow(q, inSnapshot); }).join('');
   }
 
   function renderTabs() {
@@ -2846,7 +2958,8 @@ const CLIENT_SCRIPT = String.raw`(function () {
         (isAll
           ? listings.length + ' 筆 · 相同放售已合併'
           : isSingleOnly ? listings.length + ' 筆單張限定' : listings.length + ' 筆放售記錄' + ' · ' + (cur?.complete ? '完整記錄' : '部分放售記錄')) +
-        ' · 港幣每張票價，未計結帳費用。票牛起步價不計入放售筆數。</p>';
+        ' · 港幣每張票價，未計結帳費用。票牛起步價不計入放售筆數。' +
+        (piaoniuEntries.some(function (q) { return q.terms.indexOf('不保證連座') >= 0; }) ? ' 票牛兩張報價不保證連座。' : '') + '</p>';
 
       bindQuantity();
       var lChips = body.querySelectorAll('[data-lsec]');
@@ -2980,13 +3093,15 @@ const CLIENT_SCRIPT = String.raw`(function () {
     for (var oi = 0; oi < recentPts.length; oi++) {
       var curPt = recentPts[oi];
       var prevPt = recentPts[oi + 1];
-      var step = prevPt ? curPt.price - prevPt.price : null;
+      var step = prevPt && !curPt.breakBefore ? curPt.price - prevPt.price : null;
+      var snapHref = chartSnapshotHref(curPt);
+      var dateLabel = esc(fmtFullTime(curPt.observedAt));
       var quoteNote = curPt.sourceObservedAt && curPt.sourceObservedAt !== curPt.observedAt
         ? ' <span style="color:var(--text-muted);font-size:0.75rem">· 報價 ' + esc(fmtTime(curPt.sourceObservedAt)) + '</span>'
         : '';
       obsRows +=
         '<tr>' +
-        '<td>' + esc(fmtFullTime(curPt.observedAt)) + '</td>' +
+        '<td>' + (snapHref ? '<a class="chart-snapshot-link" href="' + esc(snapHref) + '">' + dateLabel + ' · 快照</a>' : dateLabel) + '</td>' +
         '<td class="num-right"><b>' + priceFrom(curPt.price) + '</b></td>' +
         '<td>' + esc(formatPointSource(curPt)) + quoteNote + '</td>' +
         '<td class="num-right">' + (step !== null ? deltaBadge(step) : '<span style="color:var(--text-muted)">—</span>') + '</td>' +
@@ -3110,30 +3225,27 @@ const CLIENT_SCRIPT = String.raw`(function () {
       if (request !== snapshotRequest) return;
       var cur = data.current;
       mTitle.textContent = fmtShowShort(date) + ' · ' + label + ' · ' + fmtFullTime(cur.observedAt);
-      var step = Number.isFinite(cur.cheapestVisible) && data.previous && Number.isFinite(data.previous.cheapestVisible)
-        ? cur.cheapestVisible - data.previous.cheapestVisible : null;
+      var step = Number.isFinite(data.lowestDelta) ? data.lowestDelta : null;
       var listRows = '';
       var ls = cur.listings || [];
       var pEntries = piaoniuQuoteEntries(data.piaoniuPrices, quantity);
       var pQuote = pEntries[0] || null;
-      var modalMin = pQuote
-        ? (Number.isFinite(cur.cheapestVisible) ? Math.min(cur.cheapestVisible, pQuote.price) : pQuote.price)
-        : cur.cheapestVisible;
+      var modalMin = data.lowestPrice;
       var snapRows = pEntries.length ? sortTicketRows(ls.concat(pEntries), 'price-asc') : ls;
       for (var i = 0; i < snapRows.length; i++) {
         var it = snapRows[i];
-        if (it.source === 'piaoniu') { listRows += renderPiaoniuRow(it, true); continue; }
+        if (it.source === 'piaoniu') { listRows += renderPiaoniuRow(it, true, it.price === modalMin); continue; }
         var stg = detectSectionTag(it.section);
         listRows += '<tr><td>' + (stg ? '<span class="sec-pill sec-' + stg + '">' + localTicketText(stg) + '</span> ' : '') + esc(localTicketText(it.section || '—')) + '</td>' +
-          '<td>' + esc(localTicketText(it.seat || '—')) + '</td><td class="num-right"><b>' + priceExact(it.price) + '</b></td>' +
+          '<td>' + esc(localTicketText(it.seat || '—')) + '</td><td class="num-right"><b>' + priceExact(it.price) + '</b>' +
+          (it.price === modalMin ? ' <span class="badge badge-good">最低價</span>' : '') + '</td>' +
           '<td>' + esc(localTicketText(it.ticketType || '—')) + '</td><td>' + esc(localTicketText(it.delivery || '—')) + '</td><td>' + esc(it.seller || '—') + '</td></tr>';
       }
-      var modalSummary = pQuote
-        ? (pair ? '2 張最低價（每張）' : '單張最低價') + '：<b>' + priceExact(modalMin) + '</b>' +
-          ' · MoreTickets：' + priceExact(cur.cheapestVisible) + (step ? ' ' + deltaBadge(step) : '') +
-          ' · ' + ls.length + ' 筆放售記錄'
-        : (pair ? '連位最低價（每張）' : '單張最低價') + '：<b>' + priceExact(cur.cheapestVisible) + '</b> ' + (step ? deltaBadge(step) : '') +
-          ' · ' + ls.length + ' 筆放售記錄';
+      var modalSummary = (pair ? '2 張最低價（每張）' : '單張最低價') + '：<b>' + priceExact(modalMin) + '</b>' +
+        (data.lowestSource === 'piaoniu' ? '（票牛約數' + (pair ? '，兩張不保證連座' : '') + '）' : '') +
+        (step !== null ? ' ' + deltaBadge(step) : '') +
+        (pQuote ? ' · MoreTickets：' + priceExact(cur.cheapestVisible) : '') +
+        ' · ' + ls.length + ' 筆 MoreTickets 放售記錄';
       var marketNoteHtml = pQuote
         ? '<p class="panel-sub" style="margin:0 0 0.65rem">票牛報價時間：' + esc(fmtFullTime(pQuote.observedAt)) + ' · 港幣換算，每張起步價' + (pair ? ' · 兩張不保證連座' : '') + '。</p>'
         : '';
@@ -3214,9 +3326,12 @@ const CLIENT_SCRIPT = String.raw`(function () {
     else drawChart(null);
   }
 
+  var seriesRequest = 0;
   async function loadSeries(date, range, qty) {
     var q = qty || state.chartQuantity || 'all';
     var key = date + '|' + range + '|' + q;
+    var request = ++seriesRequest;
+    state.points = [];
     state.seriesLoading = true;
     renderShowHeroAndKpis();
     drawChart(null);
@@ -3227,21 +3342,15 @@ const CLIENT_SCRIPT = String.raw`(function () {
       var res = await fetch(url, { cache: 'no-store' });
       if (!res.ok) throw new Error();
       var data = await res.json();
-      if (key !== state.selectedDate + '|' + state.range + '|' + state.chartQuantity) return;
+      if (request !== seriesRequest || key !== state.selectedDate + '|' + state.range + '|' + state.chartQuantity) return;
       state.seriesLoading = false;
       state.points = data.points || [];
-      if (q === 'all' && state.points.length) {
-        var newest = state.points[state.points.length - 1];
-        if (!state.latest[date] || newest.observedAt > state.latest[date].observedAt) {
-          state.latest[date] = newest;
-        }
-      }
       renderShowHeroAndKpis();
       drawChart(null);
       if (state.activeTab === 'readings') renderTabs();
       else E('countReadings').textContent = state.points.length || '0';
     } catch (e) {
-      if (key !== state.selectedDate + '|' + state.range + '|' + state.chartQuantity) return;
+      if (request !== seriesRequest || key !== state.selectedDate + '|' + state.range + '|' + state.chartQuantity) return;
       state.seriesLoading = false;
       state.points = [];
       renderShowHeroAndKpis();
@@ -3583,7 +3692,7 @@ function renderMainDashboardPage() {
     '<button type="button" class="seg-btn" data-range="all">全部</button>' +
     "</div></div></div>" +
     '<div class="chart-readout" id="chartReadout" role="status"><span>正在載入票價…</span><span></span></div>' +
-    '<div class="chart-wrap"><svg id="chart" role="img" aria-label="起步價走勢"></svg></div>' +
+    '<div class="chart-wrap"><svg id="chart" role="group" tabindex="0" aria-label="起步價走勢"></svg></div>' +
     "</section>" +
 
     // Integrated Show Listings, Snapshots & Readings Tabs
@@ -3649,25 +3758,19 @@ function renderMainDashboardPage() {
 
 // SSR /detailed Page — 全部 26 場 Section Matrix with Instant Filtering & Sorting
 async function detailPage(env) {
-  const result = await env.DB.prepare(
-    "SELECT data FROM (SELECT data, ROW_NUMBER() OVER (PARTITION BY show_date ORDER BY scheduled_for DESC) AS rank FROM detailed_observations) WHERE rank=1"
-  )
-    .bind()
-    .all();
-
-  const details = {};
-  for (const v of result.results ?? []) {
-    const o = parseDetailRow(v);
-    if (o) details[o.showDate] = o;
-  }
+  const [details, { latest }] = await Promise.all([
+    latestSingleDetails(env),
+    latestStartingPrices(env, new Date().toISOString())
+  ]);
 
   let cheapestShow = null;
   let totalListings = 0;
-  for (const [d, o] of Object.entries(details)) {
-    if (!cheapestShow || o.cheapestVisible < cheapestShow.price) {
-      cheapestShow = { date: d, price: o.cheapestVisible, album: initial.albums[d] };
+  for (const d of showDates) {
+    const price = latest[d]?.price ?? details[d]?.cheapestVisible;
+    if (safePrice(price) && (!cheapestShow || price < cheapestShow.price)) {
+      cheapestShow = { date: d, price, album: initial.albums[d] };
     }
-    if (o.listingCount) totalListings += o.listingCount;
+    totalListings += details[d]?.listingCount || 0;
   }
 
   const rowsHtml = showDates
@@ -3678,7 +3781,8 @@ async function detailPage(env) {
       const month = d.slice(5, 7);
       const dayOfWeek = new Date(d + "T00:00:00Z").getUTCDay();
       const wknd = dayOfWeek === 0 || dayOfWeek === 5 || dayOfWeek === 6 ? "1" : "0";
-      const priceAttr = o ? o.cheapestVisible : 99999999;
+      const startingPrice = latest[d]?.price ?? o?.cheapestVisible;
+      const priceAttr = startingPrice ?? 99999999;
       const stallsAttr = o?.sectionMin?.Stalls?.price ?? 99999999;
       const circleAttr = o?.sectionMin?.Circle?.price ?? 99999999;
       const galleryAttr = o?.sectionMin?.Gallery?.price ?? 99999999;
@@ -3705,12 +3809,13 @@ async function detailPage(env) {
         '<span style="color:var(--text-muted);font-size:0.76rem">#' + String(idx + 1).padStart(2, "0") + "</span>" +
         '<div><div style="font-weight:650"><a href="/detailed/' + d + '">' + title + "</a></div>" +
         '<div style="color:var(--accent);font-size:0.82rem">' + esc(album) + "</div></div></div></td>" +
-        '<td class="num-right"><b style="font-size:0.96rem">' + (o ? hkPrice(o.cheapestVisible) : "—") + "</b></td>" +
+        '<td class="num-right"><b style="font-size:0.96rem">' + hkPrice(startingPrice) + "</b>" +
+        (latest[d]?.source === 'piaoniu' ? '<div class="dim">票牛約數</div>' : '') + "</td>" +
         secCols +
         '<td class="num-right">' +
         (o
           ? (o.listingCount ? "<b>" + o.listingCount + "</b>" : "已查") +
-            '<div style="font-size:0.73rem;color:var(--text-muted)">' + esc(hkTime.format(new Date(o.observedAt))) + "（香港時間）</div>"
+            '<div style="font-size:0.73rem;color:var(--text-muted)">' + esc(hkTime.format(new Date(o.observedAt))) + "</div>"
           : '<span style="color:var(--text-muted)">待查</span>') +
         "</td>" +
         '<td class="num-right"><div style="display:inline-flex;gap:0.35rem">' +
@@ -3784,7 +3889,7 @@ async function detailPage(env) {
       "</section>" +
       '<section class="panel">' +
       '<div class="panel-head"><div><h1 class="panel-title" style="font-size:1.3rem">各場單張門票分區票價</h1>' +
-      '<p class="panel-sub">比較全部 26 場的分區最低票價。「—」代表該區未見符合條件的門票。</p></div></div>' +
+      '<p class="panel-sub">起步價比較 MoreTickets 同票牛；堂座、樓座、高座欄係 MoreTickets 單張快照。「—」代表冇可用紀錄。</p></div></div>' +
       '<div class="toolbar">' +
       '<div class="toolbar-left">' +
       '<input type="search" id="detSearch" class="input-sm" placeholder="按專輯或日期搜尋…">' +
@@ -3798,7 +3903,7 @@ async function detailPage(env) {
       '<div class="toolbar-right">' +
       '<select id="detSort" class="mini-select" aria-label="場次排序">' +
       '<option value="date">排序：場次日期</option>' +
-      '<option value="price">排序：可見最低價</option>' +
+      '<option value="price">排序：起步價</option>' +
       '<option value="stalls">排序：堂座最低價</option>' +
       '<option value="circle">排序：樓座最低價</option>' +
       '<option value="gallery">排序：高座最低價</option>' +
@@ -3928,7 +4033,6 @@ async function detailHistory(env, path) {
     const nextSlot = newer[0]?.scheduled_for ?? null;
     const diff = compareListings(previous, current);
 
-    const change = previous ? current.cheapestVisible - previous.cheapestVisible : null;
     const breadcrumbs =
       '<a href="/">場次一覽</a><span>/</span>' +
       '<a href="/detailed">全部 26 場</a><span>/</span>' +
@@ -3936,8 +4040,14 @@ async function detailHistory(env, path) {
       "<span>" + esc(stamp(current)) + "</span>";
 
     const listings = current.listings ?? [];
-    const market = await snapshotMarketRows(env, day, current, 1);
-    const min = market.quote ? Math.min(current.cheapestVisible, market.quote.estimatedHkd) : current.cheapestVisible;
+    const [market, prevQuotes] = await Promise.all([
+      snapshotMarketRows(env, day, current, 1),
+      previous ? snapshotMarketQuotes(env, day, previous.observedAt) : []
+    ]);
+    const low = snapshotLowest(current, market.quote);
+    const min = low.price;
+    const prevLow = snapshotLowest(previous, prevQuotes.find(q => q.quantity === 1)).price;
+    const change = prevLow === null ? null : min - prevLow;
     const tableRows = market.listings
       .map((c) => {
         if (c.source === 'piaoniu') return snapshotMarketRow(c, true, c.price === min);
@@ -4004,8 +4114,10 @@ async function detailHistory(env, path) {
       listings.length + " 筆已儲存" + (current.listingCount ? "／" + current.listingCount + " 筆顯示" : "") + " · " +
       (current.complete ? "完整記錄" : "部分記錄") + "</div></div>" +
       '<div class="kpi-box"><div class="kpi-label">單張最低價</div><div class="kpi-main">' +
-      hkPrice(min) + " " + (!market.quote && previous ? renderServerDeltaBadge(change) : "") +
-      '</div><div class="kpi-foot">' + (market.quote ? 'MoreTickets：' + hkPrice(current.cheapestVisible) + (previous ? ' ' + renderServerDeltaBadge(change) : '') : (previous ? "上次查閱：" + hkPrice(previous.cheapestVisible) : "首次記錄")) + "</div></div>" +
+      hkPrice(min) + " " + renderServerDeltaBadge(change) +
+      '</div><div class="kpi-foot">' +
+      (low.source === 'piaoniu' ? '票牛約數 · MoreTickets：' + hkPrice(current.cheapestVisible) + ' · ' : '') +
+      (prevLow !== null ? "上次最低：" + hkPrice(prevLow) : "未有上一份可比較報價") + "</div></div>" +
       '<div class="kpi-box"><div class="kpi-label">分區最低價</div><div class="sections-mini">' +
       detailSections
         .map((k) => {
@@ -4240,12 +4352,17 @@ async function pairRoute(env, pathname) {
     const current=parsePairRow(rows[0]), previous=parsePairRow(rows[1]);
     if(!current||current.scheduledFor!==time)return json({error:'找不到快照'},404);
     const diff=compareListings(previous,current);
-    const market=await snapshotMarketRows(env,date,current,2);
-    const pairLow=snapshotLowest(current,market.quote);
+    const [market, prevQuotes] = await Promise.all([
+      snapshotMarketRows(env, date, current, 2),
+      previous ? snapshotMarketQuotes(env, date, previous.observedAt) : []
+    ]);
+    const pairLow = snapshotLowest(current, market.quote);
+    const prevLow = snapshotLowest(previous, prevQuotes.find(q => q.quantity === 2)).price;
+    const badge = renderServerDeltaBadge(pairLow.price !== null && prevLow !== null ? pairLow.price - prevLow : null);
     const summaryLine=pairLow.source==='piaoniu'
-      ? '<p>2 張最低價（每張）：'+pairAmounts(pairLow.price)+'（票牛約數，不保證連座） · MoreTickets 連位最低價（每張）：'+pairAmounts(current.cheapestVisible)+'</p>'
-      : '<p>'+(market.quote?'MoreTickets ':'')+'連位最低價（每張）：'+pairAmounts(current.cheapestVisible)+'</p>';
-    const table=market.listings.length?'<div class="table-wrap"><table><thead><tr><th>分區／排號</th><th>座位</th><th>票價</th><th>賣家</th><th>交收</th><th>備註</th></tr></thead><tbody>'+market.listings.map(c=>c.source==='piaoniu'?snapshotMarketRow(c,false):'<tr><td>'+esc(localTicketText(c.section||'—'))+'</td><td>'+esc(localTicketText(c.seat||'—'))+'</td><td>'+hkPrice(c.price)+'</td><td>'+esc(c.seller||'—')+'</td><td>'+esc(localTicketText([c.ticketType,c.delivery].filter(Boolean).join(' · ')||'—'))+'</td><td>'+esc(localTicketText(c.flags||'—'))+'</td></tr>').join('')+'</tbody></table></div>':'<p>這次查閱未見連位門票。</p>';
+      ? '<p>2 張最低價（每張）：'+pairAmounts(pairLow.price)+'（票牛約數，不保證連座） '+badge+' · MoreTickets 連位最低價（每張）：'+pairAmounts(current.cheapestVisible)+'</p>'
+      : '<p>'+(market.quote?'MoreTickets ':'')+'連位最低價（每張）：'+pairAmounts(current.cheapestVisible)+' '+badge+'</p>';
+    const table=market.listings.length?'<div class="table-wrap"><table><thead><tr><th>分區／排號</th><th>座位</th><th>票價</th><th>賣家</th><th>交收</th><th>備註</th></tr></thead><tbody>'+market.listings.map(c=>c.source==='piaoniu'?snapshotMarketRow(c,false,c.price===pairLow.price):'<tr><td>'+esc(localTicketText(c.section||'—'))+'</td><td>'+esc(localTicketText(c.seat||'—'))+'</td><td><b>'+hkPrice(c.price)+'</b>'+(c.price===pairLow.price?' <span class="badge badge-good">最低價</span>':'')+'</td><td>'+esc(c.seller||'—')+'</td><td>'+esc(localTicketText([c.ticketType,c.delivery].filter(Boolean).join(' · ')||'—'))+'</td><td>'+esc(localTicketText(c.flags||'—'))+'</td></tr>').join('')+'</tbody></table></div>':'<p>這次查閱未見連位門票。</p>';
     return pairPage('連位門票快照',head+'<p><a href="/pairs/'+date+'">返回連位快照紀錄</a> · <a href="/?show='+date+'&amp;tab=snapshots">全部快照</a> · <a href="/detailed/'+date+'">單張快照</a></p><h2>'+esc(stamp(current))+'</h2>'+summaryLine+'<p class="dim">'+current.listingCount+' 筆放售 · 港幣每張票價，未計結帳費用</p>'+drawDiff(diff)+snapshotMarketNote(market.quote)+table);
   }
   const rows=kind==='before'?await read('SELECT data FROM pair_observations WHERE show_date=? AND scheduled_for<? ORDER BY scheduled_for DESC LIMIT 81',date,time):await read('SELECT data FROM pair_observations WHERE show_date=? ORDER BY scheduled_for DESC LIMIT 81',date);
@@ -4290,68 +4407,28 @@ const app = {
             : new Date(Math.max(Date.parse(RETENTION_SINCE), nowMs - Number(days) * 864e5)).toISOString();
         const warmFrom = new Date(Math.max(Date.parse(RETENTION_SINCE), Date.parse(since) - MARKET_QUOTE_WINDOW)).toISOString();
 
-        let more = [];
-        let piaRows = [];
-        if (quantity === "1") {
-          const [detailRes, pia] = await Promise.all([
-            env.DB.prepare(
-              "SELECT observed_at, json_extract(data, '$.cheapestVisible') AS price FROM detailed_observations " +
-              "WHERE show_date = ? AND observed_at >= ? AND observed_at <= ? AND json_extract(data, '$.currency') = 'HKD' AND json_extract(data, '$.quantity') = 1 " +
-              "ORDER BY observed_at DESC LIMIT 25000"
-            ).bind(date, warmFrom, until).all(),
-            marketPiaoniuHistory(env, warmFrom, date, until, 1)
-          ]);
-          more = (detailRes?.results || [])
-            .reverse()
-            .filter((row) => safePrice(row.price))
-            .map((row) => ({ observedAt: row.observed_at, price: row.price }));
-          piaRows = pia;
-        } else if (quantity === "2") {
-          const [pairRes, pia] = await Promise.all([
-            env.PAIRS_DB
-              ? env.PAIRS_DB.prepare(
-                  "SELECT observed_at, json_extract(data, '$.cheapestVisible') AS price, json_extract(data, '$.listingCount') AS listing_count, " +
-                  "CASE WHEN json_type(data, '$.listings') = 'array' THEN (" +
-                  "SELECT MIN(CAST(json_extract(value, '$.price') AS INTEGER)) FROM json_each(data, '$.listings') " +
-                  "WHERE json_type(value) = 'object' AND typeof(json_extract(value, '$.price')) = 'integer' AND json_extract(value, '$.price') > 0 AND json_extract(value, '$.price') <= 1000000" +
-                  ") END AS min_listing_price " +
-                  "FROM pair_observations WHERE show_date = ? AND observed_at >= ? AND observed_at <= ? AND json_extract(data, '$.quantity') = 2 AND json_extract(data, '$.adjacent') = 1 " +
-                  "ORDER BY observed_at DESC LIMIT 25000"
-                ).bind(date, warmFrom, until).all()
-              : Promise.resolve({ results: [] }),
-            marketPiaoniuHistory(env, warmFrom, date, until, 2)
-          ]);
-          more = (pairRes?.results || [])
-            .reverse()
-            .map((row) => {
-              if (row.listing_count === 0) return { observedAt: row.observed_at, clear: true };
-              const price = safePrice(row.min_listing_price) ? row.min_listing_price : (safePrice(row.price) ? row.price : null);
-              return price ? { observedAt: row.observed_at, price } : null;
-            })
-            .filter(Boolean);
-          piaRows = pia;
-        } else {
-          const path = '$."' + date + '"';
-          const [result, pia] = await Promise.all([
-            env.DB.prepare(
-              "SELECT observed_at, json_extract(prices, ?) AS price FROM observations WHERE observed_at >= ? AND observed_at <= ? AND json_extract(prices, ?) IS NOT NULL ORDER BY observed_at DESC LIMIT 50000"
-            ).bind(path, warmFrom, until, path).all(),
-            marketPiaoniuHistory(env, warmFrom, date, until)
-          ]);
-          const obsMap = new Map(
-            initial.history
-              .filter((o) => o.observedAt >= warmFrom && o.observedAt <= until && Number.isFinite(o.prices[date]))
-              .map((o) => [o.observedAt, { observedAt: o.observedAt, price: o.prices[date] }])
-          );
-          for (const row of result?.results || []) {
-            if (Number.isFinite(row.price)) {
-              obsMap.set(row.observed_at, { observedAt: row.observed_at, price: row.price });
-            }
-          }
-          more = [...obsMap.values()];
-          piaRows = pia;
+        if (quantity !== "all") {
+          return json({ points: await quantitySnapshotSeries(env, date, Number(quantity), since, until), quantity });
         }
-        const points = combinedStartingSeries(more, piaRows, since);
+
+        const path = '$."' + date + '"';
+        const [result, pia] = await Promise.all([
+          env.DB.prepare(
+            "SELECT observed_at, json_extract(prices, ?) AS price FROM observations WHERE observed_at >= ? AND observed_at <= ? AND json_extract(prices, ?) IS NOT NULL ORDER BY observed_at DESC LIMIT 50000"
+          ).bind(path, warmFrom, until, path).all(),
+          marketPiaoniuHistory(env, warmFrom, date, until)
+        ]);
+        const obsMap = new Map(
+          initial.history
+            .filter((o) => o.observedAt >= warmFrom && o.observedAt <= until && Number.isFinite(o.prices[date]))
+            .map((o) => [o.observedAt, { observedAt: o.observedAt, price: o.prices[date] }])
+        );
+        for (const row of result?.results || []) {
+          if (Number.isFinite(row.price)) {
+            obsMap.set(row.observed_at, { observedAt: row.observed_at, price: row.price });
+          }
+        }
+        const points = combinedStartingSeries([...obsMap.values()], pia, since);
         return json({ points, quantity });
       }
 

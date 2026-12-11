@@ -24,7 +24,8 @@ function fixture(){
  return {DB:bind(db)};
 }
 async function req(path,env,method='GET'){return worker.fetch(new Request(host+path,{method}),env);}
-test('Piaoniu quotes preserve RMB and convert per ticket, without changing MoreTickets listings',async()=>{
+test('Piaoniu quotes preserve RMB and convert per ticket, without changing MoreTickets listings',async(t)=>{
+ t.mock.timers.enable({apis:['Date'],now:new Date('2026-12-10T03:20:00.000Z')});
  const x=await (await req('/api/show-detail?date='+d,fixture())).json();
  assert.deepEqual(x.piaoniuPrices.map(o=>[o.source,o.quantity,o.cnyCents,o.estimatedHkd,o.fxDate]),[['piaoniu',1,308000,3612,'2026-12-09'],['piaoniu',2,328500,3853,'2026-12-09']]);
  assert.deepEqual(x.allListings.map(c=>c.price),[5500]);
@@ -58,7 +59,7 @@ test('each compared quote uses the normal one-price cell and random seating with
  const html=await(await req('/',fixture())).text();
  const main=html.match(/  function piaoniuQuoteEntries\([\s\S]*?(?=\n  function renderTabs\()/)?.[0];
  assert.ok(main,'the quote row builder is present');
- const fn=vm.runInNewContext(main+'\n piaoniuTableRows',{
+ const fn=vm.runInNewContext(main+'\n ((quotes, quantity, inSnapshot) => piaoniuQuoteEntries(quotes, quantity).map(q => renderPiaoniuRow(q, inSnapshot)).join(""))',{
    esc:s=>String(s??''),priceExact:n=>'HK$'+n.toLocaleString('en-HK'),fmtFullTime:x=>String(x||'')
  });
  const quotes=[{quantity:1,estimatedHkd:3612,cnyCents:308000,fxDate:'2026-12-09'},{quantity:2,estimatedHkd:3853,cnyCents:328500,fxDate:'2026-12-09'}];
@@ -103,12 +104,13 @@ function fixtureWithOverview(){
  const mt=bind(db);
  return {DB:{prepare(sql){return (/\bFROM observations\b/i.test(sql)?mt:db0).prepare(sql);},batch:p=>Promise.all(p.map(x=>x.all()))}};
 }
-test('random-seat rows show the actual HKD face tier without relabeling the sale price',async()=>{
+test('random-seat rows show the actual HKD face tier without relabeling the sale price',async(t)=>{
+ t.mock.timers.enable({apis:['Date'],now:new Date('2026-12-10T03:20:00.000Z')});
  const env=fixture(); const detail=await(await req('/api/show-detail?date='+d,env)).json();
  assert.deepEqual(detail.piaoniuPrices.map(x=>[x.quantity,x.faceHkd]),[[1,980],[2,1280]]);
  const html=await(await req('/',env)).text();
  const main=html.match(/  function piaoniuQuoteEntries\([\s\S]*?(?=\n  function renderTabs\()/)?.[0];
- const fn=vm.runInNewContext(main+'\n piaoniuTableRows',{esc:x=>String(x??''),priceExact:x=>'HK$'+x.toLocaleString('en-HK'),fmtFullTime:x=>String(x||'')});
+ const fn=vm.runInNewContext(main+'\n ((quotes, quantity, inSnapshot) => piaoniuQuoteEntries(quotes, quantity).map(q => renderPiaoniuRow(q, inSnapshot)).join(""))',{esc:x=>String(x??''),priceExact:x=>'HK$'+x.toLocaleString('en-HK'),fmtFullTime:x=>String(x||'')});
  const h=fn(detail.piaoniuPrices,0,false);
  assert.match(h,/<td>隨機 \(HK\$980\)<\/td>/);
  assert.match(h,/<td>隨機 \(HK\$1,280\)<\/td>/);

@@ -41,7 +41,7 @@ function fixture({quotes = true, pairListings = true, expired = false, corrected
     quote('2027-01-07', 1, '2026-12-10T04:33:59.000Z', 100, 980);
   }
   const record = {showDate: date, scheduledFor: slot, observedAt, source: 'https://www.moretickets.com/pick-seat?sessionId=fixture', currency: 'HKD', complete: true};
-  const listing = {section: 'Gallery F', seat: 'Seat25-26', ticketType: 'Physical Ticket', flags: ['Best Price']};
+  const listing = {section: 'Gallery F', seat: 'Seat25-26', ticketType: 'Physical Ticket', flags: ['Best Price', 'Receiving email required', 'fixture@example.com']};
   db.prepare('INSERT INTO detailed_observations VALUES (?, ?, ?, ?)').run(date, slot, observedAt, JSON.stringify({...record, quantity: 1, listingCount: 1, cheapestVisible: 7000, listings: [{...listing, price: 7000}]}));
   pairs.prepare('INSERT INTO pair_observations VALUES (?, ?, ?, ?)').run(date, slot, observedAt, JSON.stringify({...record, quantity: 2, adjacent: true, listingCount: pairListings ? 1 : 0, cheapestVisible: pairListings ? 7800 : null, listings: pairListings ? [{...listing, price: 7800}] : []}));
   return {DB: adapter(db), PAIRS_DB: adapter(pairs)};
@@ -64,6 +64,8 @@ test('the single snapshot inserts the matching market quote into the same price-
   assert.match(html, /隨機 \(HK\$980\)/);
   assert.match(html, /<td[^>]*>票牛<\/td>/);
   assert.match(html, /12:33:52/);
+  assert.match(html, /需要接收電郵/);
+  assert.doesNotMatch(html, /fixture@example/);
   assert.doesNotMatch(html, /人民幣|4213|HK\$7,915/);
 });
 
