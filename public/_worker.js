@@ -98,7 +98,7 @@ const histTime = new Intl.DateTimeFormat("zh-HK", {
   hourCycle: "h23"
 });
 
-const stamp = (o) => histTime.format(new Date(o.observedAt)) + "（香港時間）";
+const stamp = (o) => histTime.format(new Date(o.observedAt));
 const slotPath = (s) => encodeURIComponent(s);
 
 function clean(input) {
@@ -266,6 +266,79 @@ function downsample(arr, maxPoints = 22) {
   return out;
 }
 
+const MARKET_QUOTE_WINDOW = 60 * 60000;
+
+function readPiaoniuQuote(row) {
+  if (!row || ![1, 2].includes(row.quantity) || !Number.isSafeInteger(row.cny_cents) || row.cny_cents <= 0 ||
+      !Number.isFinite(row.eur_cny) || row.eur_cny <= 0 || !Number.isFinite(row.eur_hkd) || row.eur_hkd <= 0 ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(row.fx_date || '') || !Number.isFinite(Date.parse(row.observed_at))) return null;
+  const estimatedHkd = Math.round(row.cny_cents * row.eur_hkd / row.eur_cny / 100);
+  return Number.isSafeInteger(estimatedHkd) && estimatedHkd > 0 ? {
+    source: 'piaoniu', showDate: row.show_date, quantity: row.quantity, observedAt: row.observed_at,
+    cnyCents: row.cny_cents, estimatedHkd, fxDate: row.fx_date,
+    faceHkd: Number.isSafeInteger(row.face_hkd) && row.face_hkd > 0 && row.face_hkd <= 100000 ? row.face_hkd : null
+  } : null;
+}
+
+async function marketPiaoniuHistory(env, since, showDate = null) {
+  try {
+    const until = new Date().toISOString();
+    const where = showDate ? 'show_date = ? AND ' : '';
+    const args = showDate ? [showDate, since, until] : [since, until];
+    const r = await env.DB.prepare(
+      'SELECT show_date, quantity, observed_at, cny_cents, fx_date, eur_cny, eur_hkd FROM piaoniu_dashboard_observations WHERE ' +
+      where + 'observed_at >= ? AND observed_at <= ? ORDER BY observed_at ASC LIMIT ' + (showDate ? '18000' : '4200')
+    ).bind(...args).all();
+    return (r.results || []).map(readPiaoniuQuote).filter(Boolean);
+  } catch { return []; }
+}
+
+async function marketPiaoniuLatest(env) {
+  try {
+    const byDate = showDates.map(() => '(?)').join(',');
+    const r = await env.DB.prepare('WITH requested(show_date) AS (VALUES ' + byDate + '), qty(q) AS (VALUES (1),(2)) ' +
+      'SELECT p.show_date, p.quantity, p.observed_at, p.cny_cents, p.fx_date, p.eur_cny, p.eur_hkd ' +
+      'FROM requested d CROSS JOIN qty q JOIN piaoniu_dashboard_observations p ON ' +
+      'p.show_date = d.show_date AND p.quantity = q.q AND p.observed_at = (' +
+      'SELECT pp.observed_at FROM piaoniu_dashboard_observations pp WHERE pp.show_date = d.show_date AND pp.quantity = q.q AND pp.observed_at <= ? ' +
+      'ORDER BY pp.observed_at DESC LIMIT 1)'
+    ).bind(...showDates, new Date().toISOString()).all();
+    return (r.results || []).map(readPiaoniuQuote).filter(Boolean);
+  } catch { return []; }
+}
+
+function groupMarketByShow(rows) {
+  const grouped = new Map();
+  for (const r of rows) {
+    const list = grouped.get(r.showDate) || [];
+    list.push(r); grouped.set(r.showDate, list);
+  }
+  return grouped;
+}
+
+function combinedStartingSeries(more, piaoniu, since = RETENTION_SINCE) {
+  const updates = [...more.filter(x => Number.isFinite(x.price) && x.price > 0).map(x => ({
+    source: 'moretickets', price: x.price, observedAt: x.observedAt, key: 'moretickets'
+  })), ...piaoniu.map(x => ({ source: 'piaoniu', price: x.estimatedHkd, observedAt: x.observedAt,
+    key: 'piaoniu-' + x.quantity, quantity: x.quantity, fxDate: x.fxDate }))]
+    .filter(x => Number.isFinite(Date.parse(x.observedAt))).sort((a,b) => a.observedAt.localeCompare(b.observedAt));
+  const recent = new Map(), result = [];
+  for (let i = 0; i < updates.length;) {
+    const at = updates[i].observedAt;
+    for (; i < updates.length && updates[i].observedAt === at; i++) recent.set(updates[i].key, updates[i]);
+    if (at < since) continue;
+    const ms = Date.parse(at);
+    let best = null;
+    for (const x of recent.values()) {
+      if (ms - Date.parse(x.observedAt) > MARKET_QUOTE_WINDOW) continue;
+      if (!best || x.price < best.price || (x.price === best.price && x.source === 'moretickets')) best = x;
+    }
+    if (best) result.push({ observedAt: at, price: best.price, source: best.source, sourceObservedAt: best.observedAt,
+      ...(best.source === 'piaoniu' ? { quantity: best.quantity, fxDate: best.fxDate } : {}) });
+  }
+  return result;
+}
+
 async function fetchOverviewData(env) {
   const latest = {};
   for (const o of initial.history) {
@@ -277,6 +350,7 @@ async function fetchOverviewData(env) {
   }
 
   const since24h = new Date(Math.max(Date.parse(RETENTION_SINCE), Date.now() - 86400000)).toISOString();
+  const warmFrom = new Date(Math.max(Date.parse(RETENTION_SINCE), Date.parse(since24h) - MARKET_QUOTE_WINDOW)).toISOString();
   const latestQueries = showDates.map((d) =>
     env.DB.prepare(
       "SELECT observed_at, json_extract(prices, ?) AS price FROM observations WHERE json_extract(prices, ?) IS NOT NULL ORDER BY observed_at DESC LIMIT 1"
@@ -284,9 +358,11 @@ async function fetchOverviewData(env) {
   );
   const recent24hQuery = env.DB.prepare(
     "SELECT observed_at, prices FROM observations WHERE observed_at >= ? ORDER BY observed_at LIMIT 2500"
-  ).bind(since24h);
+  ).bind(warmFrom);
 
-  const batchResults = await env.DB.batch([...latestQueries, recent24hQuery]);
+  const [batchResults, piaRecentRows, piaLatestRows] = await Promise.all([
+    env.DB.batch([...latestQueries, recent24hQuery]), marketPiaoniuHistory(env, warmFrom), marketPiaoniuLatest(env)
+  ]);
   showDates.forEach((d, i) => {
     const o = batchResults[i]?.results?.[0];
     if (o && Number.isFinite(o.price) && (!latest[d] || latest[d].observedAt < o.observed_at)) {
@@ -294,27 +370,21 @@ async function fetchOverviewData(env) {
     }
   });
 
-  const merged24h = merge(batchResults[showDates.length]?.results || []).filter((o) => o.observedAt >= since24h);
+  const moreRecent = merge(batchResults[showDates.length]?.results || []);
+  const moreticketsLatest = { ...latest };
+  const piaByShow = groupMarketByShow(piaRecentRows), piaLatestByShow = groupMarketByShow(piaLatestRows);
   const stats24h = {};
   for (const d of showDates) {
-    const pts = [];
-    for (const row of merged24h) {
-      const p = row.prices?.[d];
-      if (Number.isFinite(p)) pts.push(p);
-    }
+    const more = moreRecent.filter(x => Number.isFinite(x.prices[d])).map(x => ({ price: x.prices[d], observedAt: x.observedAt }));
+    const series = combinedStartingSeries(more, piaByShow.get(d) || [], since24h);
+    const current = combinedStartingSeries(latest[d] ? [latest[d]] : [], piaLatestByShow.get(d) || []).at(-1);
+    if (current) latest[d] = current;
+    const pts = series.map(x => x.price);
     if (pts.length) {
-      const low = Math.min(...pts);
-      const high = Math.max(...pts);
-      const open = pts[0];
+      const low = Math.min(...pts), high = Math.max(...pts), open = pts[0];
       const close = latest[d]?.price ?? pts[pts.length - 1];
-      stats24h[d] = {
-        low,
-        high,
-        open,
-        change: pts.length > 1 ? close - open : 0,
-        count: pts.length,
-        spark: downsample(pts, 20)
-      };
+      stats24h[d] = { low, high, open, close, change: pts.length > 1 ? close - open : 0,
+        count: pts.length, spark: downsample(pts, 20) };
     }
   }
 
@@ -335,10 +405,82 @@ async function fetchOverviewData(env) {
     });
   } catch {}
 
-  return { albums: initial.albums, latest, stats24h, details };
+  return { albums: initial.albums, latest, moreticketsLatest, stats24h, details };
 }
 
-async function fetchShowDetailData(env, date, slot) {
+function snapshotSummaries(records) {
+  return records.slice(0, 24).map((rec, idx) => {
+    const prev = records[idx + 1] ?? null;
+    const diff = compareListings(prev, rec);
+    return {
+      ...summarizeDetail(rec),
+      delta: Number.isFinite(rec.cheapestVisible) && Number.isFinite(prev?.cheapestVisible)
+        ? rec.cheapestVisible - prev.cheapestVisible : null,
+      diffCounts: diff
+        ? { added: diff.added.length, removed: diff.removed.length, changed: diff.changed.length }
+        : null
+    };
+  });
+}
+
+async function recentPairSnapshots(env, date) {
+  if (!env.PAIRS_DB) return [];
+  try {
+    const result = await env.PAIRS_DB.prepare(
+      "SELECT data FROM pair_observations WHERE show_date = ? ORDER BY scheduled_for DESC LIMIT 25"
+    ).bind(date).all();
+    return (result.results ?? []).map(parsePairRow).filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+async function piaoniuPricesAt(env, showDate, observedThrough = null) {
+  try {
+    const cutoff = observedThrough || new Date().toISOString();
+    const results = await env.DB.batch([1, 2].map(quantity => env.DB.prepare(
+      'SELECT show_date, quantity, observed_at, cny_cents, fx_date, eur_cny, eur_hkd, face_hkd FROM piaoniu_dashboard_observations ' +
+      'WHERE show_date = ? AND quantity = ? AND observed_at <= ? ORDER BY observed_at DESC LIMIT 1'
+    ).bind(showDate, quantity, cutoff)));
+    return results.map((r,i) => r?.results?.[0]?.quantity === i + 1 ? readPiaoniuQuote(r.results[0]) : null).filter(Boolean);
+  } catch {
+    // A missing or temporarily unavailable price table must not break MoreTickets.
+    return [];
+  }
+}
+
+async function snapshotMarketQuotes(env, date, observedAt) {
+  const instant = Date.parse(observedAt);
+  return (await piaoniuPricesAt(env, date, observedAt)).filter(q => {
+    const age = instant - Date.parse(q.observedAt);
+    return q.showDate === date && age >= 0 && age <= MARKET_QUOTE_WINDOW;
+  });
+}
+
+async function snapshotMarketRows(env, date, snapshot, quantity) {
+  const listings = snapshot.listings ?? [];
+  const quote = (await snapshotMarketQuotes(env, date, snapshot.observedAt)).find(q => q.quantity === quantity);
+  if (!quote) return { listings, quote: null };
+  const marketRow = {
+    source: 'piaoniu', price: quote.estimatedHkd,
+    section: quote.faceHkd ? '隨機 (' + hkPrice(quote.faceHkd) + ')' : '隨機'
+  };
+  return { listings: [...listings, marketRow].sort((a, b) => a.price - b.price), quote };
+}
+
+function snapshotMarketNote(quote) {
+  if (!quote) return '';
+  return '<p class="panel-sub">票牛報價時間：<time datetime="' + esc(quote.observedAt) + '">' +
+    esc(stamp(quote)) + '</time> · 港幣換算，每張起步價' + (quote.quantity === 2 ? ' · 兩張不保證連座' : '') + '。</p>';
+}
+
+function snapshotMarketRow(c, detail) {
+  return '<tr data-source="piaoniu"' + (detail ? ' data-sec="" data-search="隨機 票牛"' : '') + '><td><b>' +
+    esc(c.section) + '</b></td><td>—</td><td class="num-right"><b>' + hkPrice(c.price) + '</b></td><td>—</td>' +
+    (detail ? '<td>—</td>' : '') + '<td>—</td><td style="color:var(--text-secondary)">票牛</td></tr>';
+}
+
+async function fetchShowDetailData(env, date, slot, quantity = 1) {
   if (!Object.hasOwn(initial.albums, date)) return null;
   if (slot) {
     let isoSlot;
@@ -347,24 +489,32 @@ async function fetchShowDetailData(env, date, slot) {
     } catch {
       return null;
     }
-    const [priorRows, newerRows] = await env.DB.batch([
-      env.DB.prepare(
-        "SELECT data FROM detailed_observations WHERE show_date = ? AND scheduled_for <= ? ORDER BY scheduled_for DESC LIMIT 2"
+    const pair = quantity === 2;
+    const db = pair ? env.PAIRS_DB : env.DB;
+    if (!db) return null;
+    const table = pair ? "pair_observations" : "detailed_observations";
+    const parse = pair ? parsePairRow : row => {
+      try { return row ? cleanDetail(JSON.parse(row.data)) : null; } catch { return null; }
+    };
+    const [priorRows, newerRows] = await db.batch([
+      db.prepare(
+        "SELECT data FROM " + table + " WHERE show_date = ? AND scheduled_for <= ? ORDER BY scheduled_for DESC LIMIT 2"
       ).bind(date, isoSlot),
-      env.DB.prepare(
-        "SELECT scheduled_for FROM detailed_observations WHERE show_date = ? AND scheduled_for > ? ORDER BY scheduled_for ASC LIMIT 1"
+      db.prepare(
+        "SELECT scheduled_for FROM " + table + " WHERE show_date = ? AND scheduled_for > ? ORDER BY scheduled_for ASC LIMIT 1"
       ).bind(date, isoSlot)
     ]);
     const list = priorRows?.results ?? [];
-    const current = list[0] ? cleanDetail(JSON.parse(list[0].data)) : null;
+    const current = parse(list[0]);
     if (!current || current.scheduledFor !== isoSlot) return null;
-    const previous = list[1] ? cleanDetail(JSON.parse(list[1].data)) : null;
+    const previous = parse(list[1]);
     const diff = compareListings(previous, current);
     const nextSlot = newerRows?.results?.[0]?.scheduled_for ?? null;
     return {
       showDate: date,
       album: initial.albums[date],
       current,
+      piaoniuPrices: await snapshotMarketQuotes(env, date, current.observedAt),
       previous: summarizeDetail(previous),
       diff,
       prevSlot: previous?.scheduledFor ?? null,
@@ -372,11 +522,13 @@ async function fetchShowDetailData(env, date, slot) {
     };
   }
 
-  const res = await env.DB.prepare(
-    "SELECT data FROM detailed_observations WHERE show_date = ? ORDER BY scheduled_for DESC LIMIT 25"
-  )
-    .bind(date)
-    .all();
+  const [res, pairRecords, piaoniuPrices] = await Promise.all([
+    env.DB.prepare(
+      "SELECT data FROM detailed_observations WHERE show_date = ? ORDER BY scheduled_for DESC LIMIT 25"
+    ).bind(date).all(),
+    recentPairSnapshots(env, date),
+    piaoniuPricesAt(env, date)
+  ]);
 
   const records = (res?.results ?? [])
     .map((r) => {
@@ -391,30 +543,25 @@ async function fetchShowDetailData(env, date, slot) {
   const current = records[0] ?? null;
   const previous = records[1] ?? null;
   const latestDiff = current ? compareListings(previous, current) : null;
-  const pairs = await currentPair(env, date);
+  const pairs = pairRecords[0] ?? null;
+  const canClassifySingleOnly = Boolean(current?.complete && pairs?.complete && current.scheduledFor === pairs.scheduledFor && Math.abs(Date.parse(current.observedAt) - Date.parse(pairs.observedAt)) <= 60000);
   const singlesWithFlags = annotateSingleOnly(current, pairs);
-
-  const history = records.slice(0, 24).map((rec, idx) => {
-    const prev = records[idx + 1] ?? null;
-    const d = compareListings(prev, rec);
-    return {
-      ...summarizeDetail(rec),
-      delta: prev ? rec.cheapestVisible - prev.cheapestVisible : null,
-      diffCounts: d
-        ? { added: d.added.length, removed: d.removed.length, changed: d.changed.length }
-        : null
-    };
-  });
+  const allListings = combinedTicketOffers(singlesWithFlags, pairs);
+  const singleOnlyListings = canClassifySingleOnly ? allListings.filter(c => c.singleOnly === true && c.pairCount === 0) : [];
 
   return {
     showDate: date,
     album: initial.albums[date],
     current: singlesWithFlags,
     pairs,
-    allListings: combinedTicketOffers(singlesWithFlags, pairs),
+    allListings,
+    canClassifySingleOnly,
+    singleOnlyListings,
+    piaoniuPrices,
     previous: summarizeDetail(previous),
     diff: latestDiff,
-    history
+    history: snapshotSummaries(records),
+    pairHistory: snapshotSummaries(pairRecords)
   };
 }
 
@@ -1775,7 +1922,27 @@ function renderTopBar(activeMode, extraRightHtml = "") {
   );
 }
 
-const CLIENT_SCRIPT = String.raw`
+const CLIENT_SCRIPT = String.raw`function localTicketText(value) {
+  return String(value ?? "")
+    .replace(/\bStalls\b/g, "堂座")
+    .replace(/\bCircle\b/g, "樓座")
+    .replace(/\bGallery\b/g, "高座")
+    .replace(/\bRow\s+([A-Za-z0-9 -]+)/g, "第 $1 排")
+    .replace(/^Seat\s*([0-9 –-]+)$/i, "$1 號")
+    .replace(/\bRandom\b/g, "隨機座位")
+    .replace(/\bPhysical Ticket\b/g, "實體票")
+    .replace(/\bElectronic Ticket\b/g, "電子票")
+    .replace(/\bMobile Ticket\b/g, "手機票")
+    .replace(/\bOn the Event Day\b/g, "演出當日")
+    .replace(/est\.\s*(\d+)\s*D\s*pre-event/gi, "預計演出前 $1 天")
+    .replace(/est\.\s*(\d+)\s*hrs?/gi, "預計 $1 小時內")
+    .replace(/Best Price in (Category|Section)/gi, "分區最低價")
+    .replace(/\bBest Price\b/g, "最低價")
+    .replace(/\bFan Favourite\b/g, "熱門")
+    .replace(/\bReceiving email required\b/gi, "需要接收電郵")
+    .replace(/^HKD\s+(\d+)/, "票面 HK$$$1");
+}
+
 'use strict';
 (function () {
   var E = function (id) { return document.getElementById(id); };
@@ -1801,6 +1968,7 @@ const CLIENT_SCRIPT = String.raw`
     listingSection: 'all',
     listingSearch: '',
     listingSort: 'price-asc',
+    snapshotQuantity: 0,
     snapChangesOnly: false,
     showDiffOpen: false,
     matrixSearch: '',
@@ -1858,7 +2026,7 @@ const CLIENT_SCRIPT = String.raw`
   function fmtFullTime(t) {
     if (!t) return '—';
     var d = new Date(t);
-    return Number.isFinite(d.getTime()) ? fullTf.format(d) + '（香港時間）' : '—';
+    return Number.isFinite(d.getTime()) ? fullTf.format(d) : '—';
   }
   function fmtShowFull(d) {
     return dfFull.format(new Date(d + 'T00:00:00Z'));
@@ -1873,7 +2041,7 @@ const CLIENT_SCRIPT = String.raw`
   function deltaBadge(diff, suffix) {
     if (!Number.isFinite(diff)) return '';
     if (diff === 0) return '<span class="badge badge-neutral">0' + (suffix || '') + '</span>';
-    var cls = diff < 0 ? 'badge-good' : 'badge-bad';
+    var cls = diff < 0 ? 'badge-bad' : 'badge-good';
     var sign = diff < 0 ? '−' : '+';
     return '<span class="badge ' + cls + '">' + sign + 'HK$' + Math.abs(diff).toLocaleString('en-HK') + (suffix || '') + '</span>';
   }
@@ -1889,7 +2057,7 @@ const CLIENT_SCRIPT = String.raw`
       var y = h - 2 - ((vals[i] - lo) / (hi - lo)) * (h - 4);
       d += (i === 0 ? 'M' : 'L') + x.toFixed(1) + ',' + y.toFixed(1);
     }
-    var stroke = change < 0 ? '#226747' : change > 0 ? '#9b3c3d' : '#62523d';
+    var stroke = change < 0 ? '#9b3c3d' : change > 0 ? '#226747' : '#62523d';
     return '<svg class="spark-svg" viewBox="0 0 ' + w + ' ' + h + '" aria-hidden="true"><path d="' + d + '" fill="none" stroke="' + stroke + '" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   }
 
@@ -1899,6 +2067,8 @@ const CLIENT_SCRIPT = String.raw`
     var rg = u.searchParams.get('range');
     var vw = u.searchParams.get('view');
     var tb = u.searchParams.get('tab');
+    var sq = u.searchParams.get('snapshot');
+    if (sq === '1' || sq === '2') state.snapshotQuantity = +sq;
     if (vw === 'matrix') state.mode = 'matrix';
     if (rg && ['1', '7', '30', 'all'].indexOf(rg) !== -1) state.range = rg;
     if (tb && ['listings', 'snapshots', 'readings'].indexOf(tb) !== -1) state.activeTab = tb;
@@ -1914,6 +2084,8 @@ const CLIENT_SCRIPT = String.raw`
     else u.searchParams.delete('range');
     if (state.activeTab !== 'listings') u.searchParams.set('tab', state.activeTab);
     else u.searchParams.delete('tab');
+    if (state.snapshotQuantity) u.searchParams.set('snapshot', state.snapshotQuantity);
+    else u.searchParams.delete('snapshot');
     window.history.replaceState(null, '', u.pathname + u.search);
   }
 
@@ -1980,7 +2152,7 @@ const CLIENT_SCRIPT = String.raw`
     if (bestDropD && bestDropVal < 0) {
       elDrop.innerHTML =
         '<span class="pulse-label">近 24 小時最大跌幅</span>' +
-        '<span class="pulse-val" style="color:var(--good)">−HK$' + Math.abs(bestDropVal).toLocaleString('en-HK') + ' <span class="badge badge-good">' + priceFrom(getShowPrice(bestDropD)) + '</span></span>' +
+        '<span class="pulse-val" style="color:var(--bad)">−HK$' + Math.abs(bestDropVal).toLocaleString('en-HK') + ' <span class="badge badge-good">' + priceFrom(getShowPrice(bestDropD)) + '</span></span>' +
         '<span class="pulse-sub">' + esc(fmtShowShort(bestDropD) + ' · ' + state.albums[bestDropD]) + '</span>';
       elDrop.onclick = function () { selectShow(bestDropD, true); };
     } else {
@@ -2122,7 +2294,7 @@ const CLIENT_SCRIPT = String.raw`
     var today = todayHKT();
     var statusTag = d < today
       ? '<span class="badge badge-neutral">已完結</span>'
-      : (d === today ? '<span class="badge badge-accent">今晚</span>' : '<span class="badge badge-info">即將舉行</span>');
+      : (d === today ? '<span class="badge badge-accent">今晚</span>' : '');
 
     E('heroEyebrow').innerHTML =
       '<span>場次 #' + (idx < 10 ? '0' + idx : idx) + '／26</span><span>·</span><span>' + d + '</span>' +
@@ -2150,8 +2322,8 @@ const CLIENT_SCRIPT = String.raw`
 
     E('kpiCurrent').innerHTML = priceFrom(curPrice) + (rangeDiff !== null ? ' ' + deltaBadge(rangeDiff, rangePct) : '');
     E('kpiUpdated').textContent = lastObs
-      ? '已核實： ' + fmtTime(lastObs.observedAt) + '（香港時間）'
-      : (curDetail ? '快照 ' + fmtTime(curDetail.observedAt) + '（香港時間）' : '尚未有已核實的票價');
+      ? (lastObs.source === 'piaoniu' ? '票牛 · 港幣約數 · ' : 'MoreTickets · ') + fmtTime(lastObs.sourceObservedAt || lastObs.observedAt)
+      : (curDetail ? '快照 ' + fmtTime(curDetail.observedAt) : '尚未有已核實的票價');
 
     // KPI 2: Range Low & High Gauge
     if (pList.length) {
@@ -2186,7 +2358,7 @@ const CLIENT_SCRIPT = String.raw`
     }
     E('kpiSections').innerHTML = secHtml;
     E('kpiSectionMeta').textContent = curDetail
-      ? (curDetail.listingCount ? curDetail.listingCount + ' 筆放售' : '已查') + ' · ' + fmtTime(curDetail.observedAt) + '（香港時間）'
+      ? (curDetail.listingCount ? curDetail.listingCount + ' 筆放售' : '已查') + ' · ' + fmtTime(curDetail.observedAt)
       : '尚未有座位快照';
 
     updateMobileBar();
@@ -2243,11 +2415,11 @@ const CLIENT_SCRIPT = String.raw`
     var lowY = yOf(realLo).toFixed(1);
     out += '<line x1="' + l + '" x2="' + r + '" y1="' + lowY + '" y2="' + lowY + '" stroke="rgba(52,211,153,0.4)" stroke-dasharray="3 3"/>';
 
-    // Segmented Path & Area (breaks when observations > 20 mins apart)
+    // Segmented Path & Area (breaks when observations are at least one hour apart)
     var segments = [];
     var curSeg = [];
     for (var i = 0; i < pts.length; i++) {
-      if (i > 0 && tt[i] - tt[i - 1] > 1200000) {
+      if (i > 0 && tt[i] - tt[i - 1] >= 60 * 60 * 1000) {
         segments.push(curSeg);
         curSeg = [];
       }
@@ -2290,12 +2462,12 @@ const CLIENT_SCRIPT = String.raw`
       out += '<circle cx="' + hx + '" cy="' + hy + '" r="5.5" fill="#875325" stroke="#f5efe5" stroke-width="2"/>';
       var vsLow = p[hoverIndex] - realLo;
       E('chartReadout').innerHTML =
-        '<span><b style="color:var(--text)">' + priceFrom(p[hoverIndex]) + '</b> · ' + esc(fmtFullTime(pts[hoverIndex].observedAt)) + '</span>' +
+        '<span><b style="color:var(--text)">' + priceFrom(p[hoverIndex]) + '</b> · ' + esc(fmtFullTime(pts[hoverIndex].observedAt)) + (pts[hoverIndex].source === 'piaoniu' ? ' · 票牛約數' : ' · MoreTickets') + '</span>' +
         '<span>' + (vsLow === 0 ? '<span class="badge badge-good">時段最低價</span>' : '+HK$' + vsLow.toLocaleString('en-HK') + ' 高於時段最低價') + '</span>';
     } else {
       E('chartReadout').innerHTML =
         '<span>' + pts.length + ' 次已核實記錄 · 最低 <b style="color:var(--good)">' + priceExact(realLo) + '</b></span>' +
-        '<span>拖曳或移動游標查看 · 相隔超過 20 分鐘不連線</span>';
+        '<span>拖曳或移動游標查看 · 相隔 1 小時或以上不連線</span>';
     }
 
     c.innerHTML = out;
@@ -2381,6 +2553,40 @@ const CLIENT_SCRIPT = String.raw`
     return s === 'stalls' ? 'Stalls' : (s === 'circle' ? 'Circle' : 'Gallery');
   }
 
+  function piaoniuQuoteEntries(quotes, quantity) {
+    var rows = (Array.isArray(quotes) ? quotes : []).filter(function(q) {
+      return q && (q.quantity === 1 || q.quantity === 2) && (!quantity || q.quantity === quantity) &&
+        Number.isFinite(q.estimatedHkd) && q.estimatedHkd > 0 && Number.isSafeInteger(q.cnyCents) && q.cnyCents > 0;
+    }).sort(function(a,b) { return a.quantity-b.quantity; });
+    var same = rows.length === 2 && rows[0].cnyCents === rows[1].cnyCents && rows[0].estimatedHkd === rows[1].estimatedHkd && (rows[0].faceHkd || null) === (rows[1].faceHkd || null);
+    if (same) rows = [rows[0]];
+    return rows.map(function(q) {
+      var terms = same ? '1 或 2 張起步價；不保證連座' : q.quantity === 2 ? '2 張起步價；2 張不保證連座' : '1 張起步價';
+      var face = Number.isSafeInteger(q.faceHkd) && q.faceHkd > 0 && q.faceHkd <= 100000 ? q.faceHkd : null;
+      var section = face ? '隨機 (' + priceExact(face) + ')' : '隨機';
+      return { source: 'piaoniu', section: section, price: q.estimatedHkd, fxDate: q.fxDate, observedAt: q.observedAt, terms: terms };
+    });
+  }
+
+  function sortTicketRows(rows, mode) {
+    return rows.slice().sort(function(a,b) {
+      if (mode === 'price-desc') return b.price - a.price;
+      if (mode === 'section') return (a.section || '').localeCompare(b.section || '') || a.price - b.price;
+      return a.price - b.price;
+    });
+  }
+
+  function renderPiaoniuRow(item, inSnapshot) {
+    var price = '<td class="num-right"><b style="font-size:0.94rem" title="' + esc(item.terms) + ' · 港幣換算約數 · ' +
+      esc(fmtFullTime(item.observedAt)) + ' · 歐洲央行參考匯率 ' + esc(item.fxDate) + '">' + priceExact(item.price) + '</b></td>';
+    return '<tr data-source="piaoniu"><td>' + esc(item.section) + '</td><td>—</td>' + price + '<td>—</td>' +
+      (inSnapshot ? '<td>—</td><td>票牛</td>' : '<td>—</td><td style="color:var(--text-secondary)">票牛</td>') + '</tr>';
+  }
+
+  function piaoniuTableRows(quotes, quantity, inSnapshot) {
+    return piaoniuQuoteEntries(quotes, quantity).map(function(q) { return renderPiaoniuRow(q, inSnapshot); }).join('');
+  }
+
   function renderTabs() {
     var d = state.selectedDate;
     var detailData = state.detailCache[d];
@@ -2388,8 +2594,17 @@ const CLIENT_SCRIPT = String.raw`
     var isAll = state.listingQuantity === 0 && inListings;
     var isPair = state.listingQuantity === 2 && inListings;
     var cur = detailData ? (isPair ? detailData.pairs : isAll ? detailData.current || detailData.pairs : detailData.current) : null;
-    var listings = isAll ? (detailData && detailData.allListings || []) : (cur && cur.listings || []);
-    var snaps = detailData && detailData.history ? detailData.history : [];
+    var isSingleOnly = inListings && !isAll && !isPair;
+    var listings = isAll ? (detailData && detailData.allListings || []) :
+      isSingleOnly ? (detailData && detailData.singleOnlyListings || []) : (cur && cur.listings || []);
+    var singles = ((detailData && detailData.history) || []).map(function (s) {
+      return Object.assign({ quantity: 1 }, s);
+    });
+    var pairs = ((detailData && detailData.pairHistory) || []).map(function (s) {
+      return Object.assign({ quantity: 2 }, s);
+    });
+    var snaps = state.snapshotQuantity === 1 ? singles : state.snapshotQuantity === 2 ? pairs :
+      singles.concat(pairs).sort(function (a, b) { return b.observedAt.localeCompare(a.observedAt); });
 
     E('countListings').textContent = listings.length || '0';
     E('countSnapshots').textContent = snaps.length || '0';
@@ -2407,9 +2622,12 @@ const CLIENT_SCRIPT = String.raw`
         body.innerHTML = '<div class="empty-state">正在載入最新放售門票…</div>';
         return;
       }
+      var quoteSearch = state.listingSearch.trim().toLowerCase();
+      var piaoniuEntries = state.listingSection === 'all' && (!quoteSearch || '票牛 piaoniu 隨機'.indexOf(quoteSearch) !== -1)
+        ? piaoniuQuoteEntries(detailData.piaoniuPrices, state.listingQuantity) : [];
       var quantityBar = '<div class="toolbar"><div class="chip-group" aria-label="門票數量">' +
         '<button type="button" class="chip' + (isAll ? ' active' : '') + '" data-qty="0" aria-pressed="' + isAll + '">全部門票</button>' +
-        '<button type="button" class="chip' + (!isPair && !isAll ? ' active' : '') + '" data-qty="1" aria-pressed="' + (!isPair && !isAll) + '">1 張</button>' +
+        '<button type="button" class="chip' + (!isPair && !isAll ? ' active' : '') + '" data-qty="1" aria-pressed="' + (!isPair && !isAll) + '" title="只顯示單張限定">1 張</button>' +
         '<button type="button" class="chip' + (isPair ? ' active' : '') + '" data-qty="2" aria-pressed="' + isPair + '">2 張連位</button></div>' +
         '<a class="btn btn-subtle" href="/pairs/' + d + '">連位紀錄</a></div>';
       function bindQuantity() {
@@ -2422,39 +2640,21 @@ const CLIENT_SCRIPT = String.raw`
           };
         });
       }
-      if (!cur) {
+      if (!cur && !piaoniuEntries.length) {
         body.innerHTML = quantityBar + '<div class="empty-state">此場暫未有已核實的' + (isPair ? '連位' : isAll ? '門票' : '單張') + '快照。</div>';
         bindQuantity();
         return;
       }
 
-      var diffHtml = '';
-      if (!isAll && !isPair && detailData.previous) {
-        var df = detailData.diff;
-        var priceStep = cur.cheapestVisible - detailData.previous.cheapestVisible;
-        var summaryPills =
-          (priceStep ? deltaBadge(priceStep, ' 最低價') + ' ' : '') +
-          (df
-            ? '<span class="badge badge-good">+' + df.added.length + ' 筆新增</span> ' +
-              '<span class="badge badge-bad">−' + df.removed.length + ' 筆移除</span> ' +
-              (df.changed.length ? '<span class="badge badge-info">' + df.changed.length + ' 筆改價</span>' : '')
-            : '<span class="badge badge-neutral">部分記錄</span>');
-
-        diffHtml =
-          '<div class="diff-banner">' +
-          '<div class="diff-banner-head">' +
-          '<div><b>最近單張快照</b>：' + esc(fmtTime(cur.observedAt)) + '（香港時間） 與上次相比：' + summaryPills + '</div>' +
-          '<button type="button" class="btn btn-subtle" id="toggleDiffBtn" style="padding:0.25rem 0.6rem;font-size:0.77rem">' +
-          (state.showDiffOpen ? '隱藏變動' : '查看變動') + '</button>' +
-          '</div>' +
-          (state.showDiffOpen ? renderDiffGroupsHtml(df) : '') +
-          '</div>';
-      }
-
-      if (!listings.length) {
-        body.innerHTML = quantityBar + diffHtml + '<div class="empty-state">' + (isPair ? '這次查閱未見 2 張連位。' : isAll ? '最新查閱未儲存個別放售資料。' : '這次只記錄了分區票價。') + '</div>';
+      var unmatchedHint = !detailData.canClassifySingleOnly && isAll
+        ? '<p class="dim">兩種查閱未同步，暫不標示單張限定。</p>' : '';
+      if (!listings.length && !piaoniuEntries.length) {
+        var emptyMessage = isPair ? '這次查閱未見 2 張連位。'
+          : isAll ? '最新查閱未儲存個別放售資料。'
+          : detailData.canClassifySingleOnly ? '這次未見只可買單張嘅放盤。'
+          : '未有同一時段嘅兩種完整快照，暫未能確認單張限定門票。';
+        body.innerHTML = quantityBar + unmatchedHint + '<div class="empty-state">' + emptyMessage + '</div>';
         bindQuantity();
-        bindDiffToggle();
         return;
       }
 
@@ -2468,21 +2668,18 @@ const CLIENT_SCRIPT = String.raw`
         return hay.indexOf(q) !== -1;
       });
 
-      filtered.sort(function (a, b) {
-        if (state.listingSort === 'price-desc') return b.price - a.price;
-        if (state.listingSort === 'section') return (a.section || '').localeCompare(b.section || '') || a.price - b.price;
-        return a.price - b.price;
-      });
+      filtered = sortTicketRows(filtered.concat(piaoniuEntries), state.listingSort);
 
       var rowsHtml = '';
       for (var r = 0; r < filtered.length; r++) {
         var item = filtered[r];
+        if (item.source === 'piaoniu') { rowsHtml += renderPiaoniuRow(item, false); continue; }
         var sTag = detectSectionTag(item.section);
         var only = !isPair && item.singleOnly === true;
         var any1 = item.singleCount > 0, any2 = item.pairCount > 0;
         var status = '';
         if (isAll && any2) {
-          var label = any1 ? '可買 1 或 2 張' : '2 張連位';
+          var label = any1 ? (detailData.canClassifySingleOnly ? '可買 1 或 2 張' : '兩種快照均見') : '2 張連位';
           if (item.mergeKind === 'group') label = (item.singleCount || 0) + ' 筆見於單張 · ' + (item.pairCount || 0) + ' 筆見於連位';
           var context = item.mergeKind === 'group' ? '按相同的公開資料合併顯示；未能確認重疊數量。' :
             item.mergeKind === 'details' ? '按相同的公開放售資料配對。' : '';
@@ -2506,10 +2703,10 @@ const CLIENT_SCRIPT = String.raw`
       }).join('');
 
       body.innerHTML =
-        quantityBar + diffHtml +
-        (isPair ? '<p class="dim">連位快照：' + esc(fmtTime(cur.observedAt)) + '（香港時間）</p>' :
-          isAll ? '<p class="dim">單張查閱：' + (detailData.current ? esc(fmtTime(detailData.current.observedAt)) + '（香港時間）' : '尚未有記錄') +
-            ' · 連位查閱：' + (detailData.pairs ? esc(fmtTime(detailData.pairs.observedAt)) + '（香港時間）' : '尚未有記錄') + '</p>' : '') +
+        quantityBar + unmatchedHint +
+        (isPair ? '<p class="dim">連位快照：' + esc(fmtTime(cur && cur.observedAt)) + '</p>' :
+          isAll ? '<p class="dim">單張查閱：' + (detailData.current ? esc(fmtTime(detailData.current.observedAt)) : '尚未有記錄') +
+            ' · 連位查閱：' + (detailData.pairs ? esc(fmtTime(detailData.pairs.observedAt)) : '尚未有記錄') + '</p>' : '') +
         '<div class="toolbar">' +
         '<div class="toolbar-left"><div class="chip-group">' + secChips + '</div></div>' +
         '<div class="toolbar-right">' +
@@ -2525,11 +2722,10 @@ const CLIENT_SCRIPT = String.raw`
         '<p style="margin:0.65rem 0 0;font-size:0.77rem;color:var(--text-muted)">' +
         (isAll
           ? listings.length + ' 筆 · 相同放售已合併'
-          : listings.length + ' 筆放售記錄' + (cur.listingCount ? '／' + cur.listingCount + ' 筆顯示' : '') + ' · ' + (cur.complete ? '完整記錄' : '部分放售記錄')) +
-        ' · 港幣每張票價，未計結帳費用。</p>';
+          : isSingleOnly ? listings.length + ' 筆單張限定' : listings.length + ' 筆放售記錄' + ' · ' + (cur?.complete ? '完整記錄' : '部分放售記錄')) +
+        ' · 港幣每張票價，未計結帳費用。票牛起步價不計入放售筆數。</p>';
 
       bindQuantity();
-      bindDiffToggle();
       var lChips = body.querySelectorAll('[data-lsec]');
       for (var lc = 0; lc < lChips.length; lc++) {
         lChips[lc].onclick = function () {
@@ -2562,10 +2758,13 @@ const CLIENT_SCRIPT = String.raw`
         body.innerHTML = '<div class="empty-state">正在載入快照變動…</div>';
         return;
       }
-      if (!snaps.length) {
-        body.innerHTML = '<div class="empty-state">此場尚未有 15 分鐘座位快照。</div>';
-        return;
-      }
+      var quantityChips = [
+        [0, '全部門票', singles.length + pairs.length], [1, '1 張', singles.length], [2, '2 張連位', pairs.length]
+      ].map(function (q) {
+        var active = state.snapshotQuantity === q[0];
+        return '<button type="button" class="chip' + (active ? ' active' : '') +
+          '" data-snapshot-qty="' + q[0] + '" aria-pressed="' + active + '">' + q[1] + '（' + q[2] + '）</button>';
+      }).join('');
       var visSnaps = snaps.filter(function (s) {
         if (!state.snapChangesOnly) return true;
         if (s.delta) return true;
@@ -2577,12 +2776,17 @@ const CLIENT_SCRIPT = String.raw`
       for (var si = 0; si < visSnaps.length; si++) {
         var sn = visSnaps[si];
         var dc = sn.diffCounts;
+        var pairSnapshot = sn.quantity === 2;
+        var detailPath = (pairSnapshot ? '/pairs/' : '/detailed/') + d;
         var hasActivity = dc && (dc.added || dc.removed || dc.changed);
         tlHtml +=
           '<div class="snap-row">' +
           '<div class="snap-row-left">' +
           '<span class="snap-time">' + esc(fmtFullTime(sn.observedAt)) + '</span>' +
-          '<span>最低價 <b>' + priceExact(sn.cheapestVisible) + '</b></span>' +
+          '<span class="badge ' + (pairSnapshot ? 'badge-info' : 'badge-neutral') + '">' +
+          (pairSnapshot ? '2 張連位' : '1 張') + '</span>' +
+          '<span>' + (pairSnapshot ? '連位最低價（每張）' : '單張最低價') +
+          ' <b>' + priceExact(sn.cheapestVisible) + '</b></span>' +
           (sn.delta ? deltaBadge(sn.delta) : '') +
           (sn.listingCount ? '<span style="color:var(--text-muted)">' + sn.listingCount + ' 筆放售</span>' : '') +
           '</div>' +
@@ -2594,27 +2798,40 @@ const CLIENT_SCRIPT = String.raw`
                   (dc.changed ? '<span class="badge badge-info">~' + dc.changed + '</span>' : '')
                 : '<span class="badge badge-neutral">無變動</span>')
             : '') +
-          '<button type="button" class="btn btn-subtle" data-slot="' + esc(sn.scheduledFor) + '" style="padding:0.26rem 0.6rem;font-size:0.77rem">查看</button>' +
-          '<a class="btn btn-subtle" href="/detailed/' + d + '/snapshot/' + encodeURIComponent(sn.scheduledFor) + '" style="padding:0.26rem 0.55rem;font-size:0.77rem" title="開啟快照連結">↗</a>' +
+          '<button type="button" class="btn btn-subtle" data-slot="' + esc(sn.scheduledFor) + '" data-slot-qty="' + sn.quantity + '" style="padding:0.26rem 0.6rem;font-size:0.77rem">查看</button>' +
+          '<a class="btn btn-subtle" href="' + detailPath + '/snapshot/' + encodeURIComponent(sn.scheduledFor) + '" style="padding:0.26rem 0.55rem;font-size:0.77rem" title="開啟快照連結">↗</a>' +
           '</div></div>';
       }
 
       body.innerHTML =
         '<div class="toolbar">' +
         '<div class="toolbar-left">' +
+        '<div class="chip-group" aria-label="快照門票數量">' + quantityChips + '</div>' +
+        '</div></div><div class="toolbar"><div class="toolbar-left">' +
         '<button type="button" class="chip' + (!state.snapChangesOnly ? ' active' : '') + '" id="snapAllBtn">全部近期記錄（' + snaps.length + ')</button>' +
         '<button type="button" class="chip' + (state.snapChangesOnly ? ' active' : '') + '" id="snapChgBtn">只顯示有變動</button>' +
         '</div>' +
-        '<div class="toolbar-right"><a class="btn btn-subtle" href="/detailed/' + d + '" style="padding:0.32rem 0.68rem;font-size:0.79rem">完整快照紀錄 →</a></div>' +
-        '</div>' +
-        (visSnaps.length ? '<div class="timeline">' + tlHtml + '</div>' : '<div class="empty-state">近期的放售門票及最低價無變動。</div>');
+        '<div class="toolbar-right">' +
+        (state.snapshotQuantity !== 2 ? '<a class="btn btn-subtle" href="/detailed/' + d + '">完整單張紀錄 →</a>' : '') +
+        (state.snapshotQuantity !== 1 ? '<a class="btn btn-subtle" href="/pairs/' + d + '">完整連位紀錄 →</a>' : '') +
+        '</div></div>' +
+        '<p class="dim" style="margin:0 0 0.75rem">單張每 15 分鐘查閱，連位每 30 分鐘查閱。票價均為港幣每張，未計結帳費用。</p>' +
+        (visSnaps.length ? '<div class="timeline">' + tlHtml + '</div>' : '<div class="empty-state">' +
+          (snaps.length ? '近期的放售門票及最低價無變動。' : '此場尚未有這種票數的快照。') + '</div>');
 
+      body.querySelectorAll('[data-snapshot-qty]').forEach(function (button) {
+        button.onclick = function () {
+          state.snapshotQuantity = +this.getAttribute('data-snapshot-qty');
+          syncUrlState();
+          renderTabs();
+        };
+      });
       E('snapAllBtn').onclick = function () { state.snapChangesOnly = false; renderTabs(); };
       E('snapChgBtn').onclick = function () { state.snapChangesOnly = true; renderTabs(); };
       var slotBtns = body.querySelectorAll('[data-slot]');
       for (var sb = 0; sb < slotBtns.length; sb++) {
         slotBtns[sb].onclick = function () {
-          openSnapshotModal(d, this.getAttribute('data-slot'));
+          openSnapshotModal(d, this.getAttribute('data-slot'), +this.getAttribute('data-slot-qty'));
         };
       }
       return;
@@ -2746,7 +2963,12 @@ const CLIENT_SCRIPT = String.raw`
     }
   }
 
-  async function openSnapshotModal(date, slot) {
+  var snapshotRequest = 0;
+  async function openSnapshotModal(date, slot, quantity) {
+    var request = ++snapshotRequest;
+    var pair = quantity === 2;
+    var detailPath = (pair ? '/pairs/' : '/detailed/') + date;
+    var label = pair ? '2 張連位' : '1 張';
     var modal = E('snapModal');
     var mTitle = E('snapModalTitle');
     var mBody = E('snapModalBody');
@@ -2754,16 +2976,22 @@ const CLIENT_SCRIPT = String.raw`
     mTitle.textContent = fmtShowShort(date) + ' · 正在載入快照…';
     mBody.innerHTML = '<div class="empty-state">正在載入放售及變動…</div>';
     try {
-      var res = await fetch('/api/show-detail?date=' + encodeURIComponent(date) + '&slot=' + encodeURIComponent(slot), { cache: 'no-store' });
+      var res = await fetch('/api/show-detail?date=' + encodeURIComponent(date) + '&slot=' + encodeURIComponent(slot) +
+        (pair ? '&quantity=2' : ''), { cache: 'no-store' });
       if (!res.ok) throw new Error();
       var data = await res.json();
+      if (request !== snapshotRequest) return;
       var cur = data.current;
-      mTitle.textContent = fmtShowShort(date) + ' · ' + fmtFullTime(cur.observedAt);
-      var step = data.previous ? cur.cheapestVisible - data.previous.cheapestVisible : null;
+      mTitle.textContent = fmtShowShort(date) + ' · ' + label + ' · ' + fmtFullTime(cur.observedAt);
+      var step = Number.isFinite(cur.cheapestVisible) && data.previous && Number.isFinite(data.previous.cheapestVisible)
+        ? cur.cheapestVisible - data.previous.cheapestVisible : null;
       var listRows = '';
       var ls = cur.listings || [];
-      for (var i = 0; i < ls.length; i++) {
-        var it = ls[i];
+      var pEntries = piaoniuQuoteEntries(data.piaoniuPrices, quantity);
+      var snapRows = pEntries.length ? sortTicketRows(ls.concat(pEntries), 'price-asc') : ls;
+      for (var i = 0; i < snapRows.length; i++) {
+        var it = snapRows[i];
+        if (it.source === 'piaoniu') { listRows += renderPiaoniuRow(it, true); continue; }
         var stg = detectSectionTag(it.section);
         listRows += '<tr><td>' + (stg ? '<span class="sec-pill sec-' + stg + '">' + localTicketText(stg) + '</span> ' : '') + esc(localTicketText(it.section || '—')) + '</td>' +
           '<td>' + esc(localTicketText(it.seat || '—')) + '</td><td class="num-right"><b>' + priceExact(it.price) + '</b></td>' +
@@ -2771,27 +2999,29 @@ const CLIENT_SCRIPT = String.raw`
       }
       mBody.innerHTML =
         '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;margin-bottom:0.8rem">' +
-        '<div>可見最低價：<b>' + priceExact(cur.cheapestVisible) + '</b> ' + (step ? deltaBadge(step) : '') +
+        '<div>' + (pair ? '連位最低價（每張）' : '單張最低價') + '：<b>' + priceExact(cur.cheapestVisible) + '</b> ' + (step ? deltaBadge(step) : '') +
         ' · ' + ls.length + ' 筆放售記錄</div>' +
         '<div style="display:flex;gap:0.4rem">' +
         (data.prevSlot ? '<button type="button" class="btn btn-subtle" id="modalPrevSnap" style="padding:0.28rem 0.6rem;font-size:0.78rem">← 較早記錄</button>' : '') +
         (data.nextSlot ? '<button type="button" class="btn btn-subtle" id="modalNextSnap" style="padding:0.28rem 0.6rem;font-size:0.78rem">較新記錄 →</button>' : '') +
-        '<a class="btn btn-subtle" href="/detailed/' + date + '/snapshot/' + encodeURIComponent(cur.scheduledFor) + '" style="padding:0.28rem 0.6rem;font-size:0.78rem">快照連結 ↗</a>' +
+        '<a class="btn btn-subtle" href="' + detailPath + '/snapshot/' + encodeURIComponent(cur.scheduledFor) + '" style="padding:0.28rem 0.6rem;font-size:0.78rem">快照連結 ↗</a>' +
         '</div></div>' +
-        '<div class="diff-banner"><div style="font-weight:640;font-size:0.84rem">與上次 15 分鐘快照比較</div>' +
+        '<div class="diff-banner"><div style="font-weight:640;font-size:0.84rem">與上一次' + (pair ? '連位' : '單張') + '快照比較</div>' +
         renderDiffGroupsHtml(data.diff) + '</div>' +
-        (ls.length
-          ? '<div class="table-wrap"><table><thead><tr><th>分區</th><th>座位</th><th class="num-right">票價</th><th>票種</th><th>交收</th><th>賣家</th></tr></thead><tbody>' + listRows + '</tbody></table></div>'
-          : '<div class="empty-state">這次只儲存了票價摘要。</div>');
+        (listRows
+          ? '<div class="table-wrap"><table><thead><tr><th>分區</th><th>座位</th><th class="num-right">票價</th><th>票種</th><th>交收</th><th>賣家／備註</th></tr></thead><tbody>' + listRows + '</tbody></table></div>'
+          : '<div class="empty-state">' + (pair ? '這次查閱未見連位門票。' : '這次只儲存了票價摘要。') + '</div>');
 
-      if (data.prevSlot) E('modalPrevSnap').onclick = function () { openSnapshotModal(date, data.prevSlot); };
-      if (data.nextSlot) E('modalNextSnap').onclick = function () { openSnapshotModal(date, data.nextSlot); };
+      if (data.prevSlot) E('modalPrevSnap').onclick = function () { openSnapshotModal(date, data.prevSlot, quantity); };
+      if (data.nextSlot) E('modalNextSnap').onclick = function () { openSnapshotModal(date, data.nextSlot, quantity); };
     } catch (e) {
-      mBody.innerHTML = '<div class="empty-state">未能載入這份快照，可開啟<a href="/detailed/' + date + '" style="color:var(--accent)">快照紀錄</a>.</div>';
+      if (request !== snapshotRequest) return;
+      mBody.innerHTML = '<div class="empty-state">未能載入這份快照，可開啟<a href="' + detailPath + '" style="color:var(--accent)">快照紀錄</a>。</div>';
     }
   }
 
   function closeSnapshotModal() {
+    snapshotRequest++;
     E('snapModal').classList.remove('open');
   }
 
@@ -2930,7 +3160,7 @@ const CLIENT_SCRIPT = String.raw`
           loadShowDetail(state.selectedDate, true)
         ]);
       }
-      setLiveStatus('', '已更新： ' + fmtTime(new Date().toISOString()) + '（香港時間）');
+      setLiveStatus('', '已更新： ' + fmtTime(new Date().toISOString()));
     } catch (e) {
       setLiveStatus('error', '未能更新，請重試');
     }
@@ -3079,9 +3309,6 @@ const CLIENT_SCRIPT = String.raw`
 
   setMode(state.mode);
   boot(false);
-  setInterval(function () {
-    if (!document.hidden) boot(true);
-  }, 60000);
 })();
 `;
 
@@ -3230,7 +3457,7 @@ function renderMainDashboardPage() {
     "</div></section>" +
 
     '<footer class="site-footer">' +
-    "<div>起步價及可見單張票價以港幣計，未包括結帳費用。相隔超過 20 分鐘的記錄不連線。</div>" +
+    "<div>起步價取 MoreTickets 與票牛近一小時已核實嘅較低每張價；票牛為港幣約數，不含結帳費用。相隔 1 小時或以上的記錄不連線。</div>" +
     '<div class="kbd-legend">快捷鍵：<kbd>/</kbd> 搜尋 ·<kbd>J</kbd>/<kbd>K</kbd> 下一場／上一場</div>' +
     "</footer></main>" +
 
@@ -3537,8 +3764,11 @@ async function detailHistory(env, path) {
       "<span>" + esc(stamp(current)) + "</span>";
 
     const listings = current.listings ?? [];
-    const tableRows = listings
+    const market = await snapshotMarketRows(env, day, current, 1);
+    const min = market.quote ? Math.min(current.cheapestVisible, market.quote.estimatedHkd) : current.cheapestVisible;
+    const tableRows = market.listings
       .map((c) => {
+        if (c.source === 'piaoniu') return snapshotMarketRow(c, true);
         const m = (c.section || "").match(/^(Stalls|Circle|Gallery)\b/i);
         const sKey = m ? detailSections.find((s) => s.toLowerCase() === m[1].toLowerCase()) : "";
         return (
@@ -3546,7 +3776,7 @@ async function detailHistory(env, path) {
           "<td>" + (sKey ? '<span class="sec-pill sec-' + sKey + '">'  + localTicketText(sKey) + "</span> " : "") + "<b>" + esc(localTicketText(c.section || "—")) + "</b></td>" +
           "<td>" + esc(localTicketText(c.seat || "—")) + "</td>" +
           '<td class="num-right"><b>' + hkPrice(c.price) + "</b>" +
-          (c.price === current.cheapestVisible ? ' <span class="badge badge-good">最低價</span>' : "") + "</td>" +
+          (c.price === min ? ' <span class="badge badge-good">最低價</span>' : "") + "</td>" +
           "<td>" + esc(c.seller || "—") + "</td>" +
           "<td>" + esc(localTicketText(c.ticketType || "—")) + "</td>" +
           "<td>" + esc(localTicketText(c.delivery || "—")) + "</td>" +
@@ -3555,7 +3785,7 @@ async function detailHistory(env, path) {
       })
       .join("");
 
-    const snapScript = listings.length
+    const snapScript = market.listings.length
       ? String.raw`
 'use strict';
 (function(){
@@ -3590,6 +3820,8 @@ async function detailHistory(env, path) {
       '<h1 class="hero-title">' + esc(formattedDay) + "</h1>" +
       '<p class="hero-album">' + esc(album) + "</p></div>" +
       '<div class="hero-actions">' +
+      '<a class="btn btn-subtle" href="/?show=' + day + '&amp;tab=snapshots">全部快照</a>' +
+      '<a class="btn btn-subtle" href="/pairs/' + day + '">連位快照</a>' +
       (previous ? '<a class="btn btn-subtle" href="/detailed/' + day + "/snapshot/" + slotPath(previous.scheduledFor) + '">← 較早記錄</a>' : "") +
       (nextSlot ? '<a class="btn btn-subtle" href="/detailed/' + day + "/snapshot/" + slotPath(nextSlot) + '">較新記錄 →</a>' : "") +
       '<a class="btn btn-subtle" href="/?show=' + day + '">票價走勢</a>' +
@@ -3599,9 +3831,9 @@ async function detailHistory(env, path) {
       '<div class="kpi-box"><div class="kpi-label">記錄時間</div><div class="kpi-main" style="font-size:1.2rem">' + esc(stamp(current)) + '</div><div class="kpi-foot">' +
       listings.length + " 筆已儲存" + (current.listingCount ? "／" + current.listingCount + " 筆顯示" : "") + " · " +
       (current.complete ? "完整記錄" : "部分記錄") + "</div></div>" +
-      '<div class="kpi-box"><div class="kpi-label">可見最低價</div><div class="kpi-main">' +
-      hkPrice(current.cheapestVisible) + " " + (previous ? renderServerDeltaBadge(change) : "") +
-      '</div><div class="kpi-foot">' + (previous ? "上次查閱：" + hkPrice(previous.cheapestVisible) : "首次記錄") + "</div></div>" +
+      '<div class="kpi-box"><div class="kpi-label">單張最低價</div><div class="kpi-main">' +
+      hkPrice(min) + " " + (!market.quote && previous ? renderServerDeltaBadge(change) : "") +
+      '</div><div class="kpi-foot">' + (market.quote ? 'MoreTickets：' + hkPrice(current.cheapestVisible) + (previous ? ' ' + renderServerDeltaBadge(change) : '') : (previous ? "上次查閱：" + hkPrice(previous.cheapestVisible) : "首次記錄")) + "</div></div>" +
       '<div class="kpi-box"><div class="kpi-label">分區最低價</div><div class="sections-mini">' +
       detailSections
         .map((k) => {
@@ -3619,10 +3851,11 @@ async function detailHistory(env, path) {
       '<p style="margin:0.75rem 0 0;font-size:0.76rem;color:var(--text-muted)">若未有穩定的放售編號，改動可能顯示為一筆移除和一筆新增，唔代表已售出。</p>' +
       "</section>" +
       '<section class="panel">' +
-      '<div class="panel-head"><h2 class="panel-title">已記錄的單張門票（' + listings.length + ")</h2></div>" +
-      (listings.length
+      '<div class="panel-head"><h2 class="panel-title">已記錄的單張門票（' + market.listings.length + ")</h2></div>" +
+      snapshotMarketNote(market.quote) +
+      (market.listings.length
         ? '<div class="toolbar"><div class="toolbar-left"><div class="chip-group">' +
-          '<button type="button" class="chip active" data-ssec="all">全部（' + listings.length + ")</button>" +
+          '<button type="button" class="chip active" data-ssec="all">全部（' + market.listings.length + ")</button>" +
           '<button type="button" class="chip" data-ssec="Stalls">堂座</button>' +
           '<button type="button" class="chip" data-ssec="Circle">樓座</button>' +
           '<button type="button" class="chip" data-ssec="Gallery">高座</button>' +
@@ -3712,6 +3945,8 @@ async function detailHistory(env, path) {
     '<h1 class="hero-title">' + esc(formattedDay) + "</h1>" +
     '<p class="hero-album">' + esc(album) + "</p></div>" +
     '<div class="hero-actions">' +
+    '<a class="btn btn-subtle" href="/?show=' + day + '&amp;tab=snapshots">全部快照</a>' +
+    '<a class="btn btn-subtle" href="/pairs/' + day + '">連位快照</a>' +
     '<a class="btn btn-subtle" href="/?show=' + day + '">票價走勢</a>' +
     (latestRec ? '<a class="btn btn-primary" href="' + esc(latestRec.source) + '" target="_blank" rel="noopener">MoreTickets ↗</a>' : "") +
     "</div></div></section>" +
@@ -3786,18 +4021,12 @@ const parsePairRow = row => {
 function pairStatement(db, date) {
   return db.prepare("SELECT data FROM pair_observations WHERE show_date = ? ORDER BY scheduled_for DESC LIMIT 1").bind(date);
 }
-async function currentPair(env, date) {
-  if (!env.PAIRS_DB) return null;
-  try {
-    return parsePairRow((await pairStatement(env.PAIRS_DB, date).all()).results?.[0]);
-  } catch { return null; }
-}
 function ticketFingerprint(card) {
   const norm = s => String(s ?? '').normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase();
   return JSON.stringify([card.price, card.section, card.seat, card.ticketType, card.delivery, card.seller].map(norm));
 }
 function annotateSingleOnly(single, pair) {
-  if (!single?.complete || !pair?.complete || Math.abs(Date.parse(single.observedAt) - Date.parse(pair.observedAt)) > 10 * 60000) return single;
+  if (!single?.complete || !pair?.complete || single.scheduledFor !== pair.scheduledFor || Math.abs(Date.parse(single.observedAt) - Date.parse(pair.observedAt)) > 60000) return single;
   const pairIds = new Set(pair.listings.map(c => c.id).filter(Boolean));
   const pairDetails = new Set(pair.listings.map(ticketFingerprint));
   return {...single, listings: single.listings.map(c => ({
@@ -3873,8 +4102,9 @@ async function pairRoute(env, pathname) {
     const current=parsePairRow(rows[0]), previous=parsePairRow(rows[1]);
     if(!current||current.scheduledFor!==time)return json({error:'找不到快照'},404);
     const diff=compareListings(previous,current);
-    const table=current.listings.length?'<div class="table-wrap"><table><thead><tr><th>分區／排號</th><th>座位</th><th>票價</th><th>賣家</th><th>交收</th><th>備註</th></tr></thead><tbody>'+current.listings.map(c=>'<tr><td>'+esc(localTicketText(c.section||'—'))+'</td><td>'+esc(localTicketText(c.seat||'—'))+'</td><td>'+hkPrice(c.price)+'</td><td>'+esc(c.seller||'—')+'</td><td>'+esc(localTicketText([c.ticketType,c.delivery].filter(Boolean).join(' · ')||'—'))+'</td><td>'+esc(localTicketText(c.flags||'—'))+'</td></tr>').join('')+'</tbody></table></div>':'<p>這次查閱未見連位門票。</p>';
-    return pairPage('連位門票快照',head+'<p><a href="/pairs/'+date+'">返回連位快照紀錄</a></p><h2>'+esc(stamp(current))+'</h2><p class="dim">'+current.listingCount+' 筆放售 · 港幣每張票價，未計結帳費用</p>'+(diff?'<p>'+diff.added.length+' 筆新增 · '+diff.removed.length+' 筆移除 · '+diff.changed.length+' 筆已配對放售有變動</p>':'')+table);
+    const market=await snapshotMarketRows(env,date,current,2);
+    const table=market.listings.length?'<div class="table-wrap"><table><thead><tr><th>分區／排號</th><th>座位</th><th>票價</th><th>賣家</th><th>交收</th><th>備註</th></tr></thead><tbody>'+market.listings.map(c=>c.source==='piaoniu'?snapshotMarketRow(c,false):'<tr><td>'+esc(localTicketText(c.section||'—'))+'</td><td>'+esc(localTicketText(c.seat||'—'))+'</td><td>'+hkPrice(c.price)+'</td><td>'+esc(c.seller||'—')+'</td><td>'+esc(localTicketText([c.ticketType,c.delivery].filter(Boolean).join(' · ')||'—'))+'</td><td>'+esc(localTicketText(c.flags||'—'))+'</td></tr>').join('')+'</tbody></table></div>':'<p>這次查閱未見連位門票。</p>';
+    return pairPage('連位門票快照',head+'<p><a href="/pairs/'+date+'">返回連位快照紀錄</a> · <a href="/?show='+date+'&amp;tab=snapshots">全部快照</a> · <a href="/detailed/'+date+'">單張快照</a></p><h2>'+esc(stamp(current))+'</h2><p>'+(market.quote?'MoreTickets ':'')+'連位最低價（每張）：'+pairAmounts(current.cheapestVisible)+'</p><p class="dim">'+current.listingCount+' 筆放售 · 港幣每張票價，未計結帳費用</p>'+drawDiff(diff)+snapshotMarketNote(market.quote)+table);
   }
   const rows=kind==='before'?await read('SELECT data FROM pair_observations WHERE show_date=? AND scheduled_for<? ORDER BY scheduled_for DESC LIMIT 81',date,time):await read('SELECT data FROM pair_observations WHERE show_date=? ORDER BY scheduled_for DESC LIMIT 81',date);
   const records=rows.map(parsePairRow).filter(Boolean);
@@ -3905,22 +4135,25 @@ const app = {
           days === "all"
             ? RETENTION_SINCE
             : new Date(Math.max(Date.parse(RETENTION_SINCE), Date.now() - Number(days) * 864e5)).toISOString();
-        const result = await env.DB.prepare(
-          "SELECT observed_at, prices FROM observations WHERE observed_at >= ? ORDER BY observed_at LIMIT 24000"
-        )
-          .bind(since)
-          .all();
-        const points = merge(result?.results || [])
-          .filter((o) => o.observedAt >= since && Number.isFinite(o.prices[date]))
-          .map((o) => ({ observedAt: o.observedAt, price: o.prices[date] }));
+        const warmFrom = new Date(Math.max(Date.parse(RETENTION_SINCE), Date.parse(since) - MARKET_QUOTE_WINDOW)).toISOString();
+        const [result, piaRows] = await Promise.all([
+          env.DB.prepare('SELECT observed_at, prices FROM observations WHERE observed_at >= ? ORDER BY observed_at LIMIT 24000').bind(warmFrom).all(),
+          marketPiaoniuHistory(env, warmFrom, date)
+        ]);
+        const more = merge(result?.results || []).filter(o => Number.isFinite(o.prices[date]))
+          .map(o => ({ observedAt: o.observedAt, price: o.prices[date] }));
+        const points = combinedStartingSeries(more, piaRows, since);
         return json({ points });
       }
 
       if (req.method === "GET" && u.pathname === "/api/show-detail") {
         const date = u.searchParams.get("date");
         const slot = u.searchParams.get("slot");
-        if (!Object.hasOwn(initial.albums, date)) return json({ error: "場次無效" }, 400);
-        const detail = await fetchShowDetailData(env, date, slot);
+        const quantity = u.searchParams.get("quantity");
+        if (!Object.hasOwn(initial.albums, date) || (quantity !== null && !["1", "2"].includes(quantity))) {
+          return json({ error: "場次或門票數量無效" }, 400);
+        }
+        const detail = await fetchShowDetailData(env, date, slot, quantity === "2" ? 2 : 1);
         if (!detail) return json({ error: "找不到座位快照" }, 404);
         return json(detail);
       }

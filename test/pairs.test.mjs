@@ -108,3 +108,39 @@ test('all dashboard HTML routes use the warm beige theme and Hong Kong Tradition
    assert.ok(h.includes('場次一覽')||h.includes('連位紀錄'),route+' navigation');
  }
 });
+
+test('snapshot quantity selector keeps the two histories separate and opens an exact pair snapshot', async()=>{
+ const {db,env}=pairEnv(), singles=new DatabaseSync(':memory:');
+ for(const name of ['0001_history.sql','0002_detailed.sql'])singles.exec(read('migrations/'+name));
+ const pairCard={...listing,seller:'',id:'gallery-pair',section:'Gallery（Row A-L） C',seat:'Seat14-15',price:6500};
+ const pair={...record,listings:[pairCard],cheapestVisible:6500};
+ db.prepare('UPDATE pair_observations SET data=? WHERE show_date=?').run(JSON.stringify(pair),day);
+ const pairSlot='2026-12-08T09:00:00.000Z', pairAt='2026-12-08T09:00:02.000Z';
+ const pairLatest={...pair,scheduledFor:pairSlot,observedAt:pairAt,cheapestVisible:7000,listings:[{...pairCard,price:7000}]};
+ db.prepare('INSERT INTO pair_observations VALUES (?,?,?,?)').run(day,pairSlot,pairAt,JSON.stringify(pairLatest));
+ const single={...record,quantity:1,listingCount:1,listings:[{...listing,price:7500}],cheapestVisible:7500};
+ singles.prepare('INSERT INTO detailed_observations VALUES (?,?,?,?)').run(day,slot,observed,JSON.stringify(single));
+ env.DB=mock(singles);
+ const main=await (await load('/',env)).text();
+ assert.match(main,/data-snapshot-qty/);
+ const summary=await (await load('/api/show-detail?date='+day,env)).json();
+ assert.deepEqual(summary.history.map(x=>x.cheapestVisible),[7500]);
+ assert.deepEqual(summary.pairHistory.map(x=>x.cheapestVisible),[7000,6500]);
+ assert.equal(summary.pairHistory[0].delta,500);
+ const r=await load('/api/show-detail?date='+day+'&quantity=2&slot='+encodeURIComponent(pairSlot),env);
+ assert.equal(r.status,200);
+ const v=await r.json();
+ assert.equal(v.current.quantity,2);
+ assert.equal(v.current.cheapestVisible,7000);
+ assert.equal(v.previous.cheapestVisible,6500);
+ assert.equal(v.diff.changed.length,1);
+ assert.equal(v.prevSlot,slot);
+ assert.equal(v.nextSlot,null);
+ const singleView=await (await load('/api/show-detail?date='+day+'&slot='+encodeURIComponent(slot),env)).json();
+ assert.equal(singleView.current.quantity,1);
+ assert.equal(singleView.current.cheapestVisible,7500);
+ const singleHtml=await (await load('/detailed/'+day+'/snapshot/'+encodeURIComponent(slot),env)).text();
+ assert.match(singleHtml,/單張最低價/);
+ const pairHtml=await (await load('/pairs/'+day+'/snapshot/'+encodeURIComponent(pairSlot),env)).text();
+ assert.match(pairHtml,/連位最低價（每張）/);
+});
